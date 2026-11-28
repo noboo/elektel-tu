@@ -213,6 +213,11 @@ body {
   opacity: 0.35;
 }
 
+/* チューニング完了した弦のラベルを赤く強調 */
+.string-col.is-tuned .string-label {
+  color: var(--color-goal);
+}
+
 /* スマホ横向き（高さが狭い画面）の最適化 */
 @media (orientation: landscape) and (max-height: 500px) {
   .tuner-header {

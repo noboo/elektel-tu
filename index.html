@@ -11,13 +11,16 @@
   <main class="tuner-shell">
     <!-- 上部コントロールパネル -->
     <header class="control-bar">
-      <div class="control-group" role="group" aria-label="精度モード">
-        <button id="btn-mode" class="ctrl-btn is-active" type="button">MODE: ROUGH</button>
-        <button id="btn-harm" class="ctrl-btn" type="button">HARM 12F: OFF</button>
+      <div class="control-row">
+        <select id="sel-tuning" class="ctrl-select" aria-label="チューニング選択"></select>
+        <button id="btn-offset" class="ctrl-btn" type="button">OFFSET: OFF</button>
+        <button id="btn-head" class="ctrl-btn" type="button">6-IN-LINE</button>
       </div>
-      <div class="control-group" role="group" aria-label="ヘッド形状">
-        <button id="btn-head" class="ctrl-btn" type="button">HEAD: 6-IN-LINE</button>
+      <div class="control-row">
+        <button id="btn-func" class="ctrl-btn is-active" type="button">FUNC: TUNE</button>
+        <button id="btn-mode" class="ctrl-btn is-active" type="button">ROUGH</button>
         <button id="btn-check" class="ctrl-btn" type="button">CHECK: OFF</button>
+        <button id="btn-scale" class="ctrl-btn is-hidden" type="button">648mm</button>
       </div>
     </header>
 
@@ -28,13 +31,19 @@
       <!-- 円の中央オーバーレイ表示 -->
       <div class="scope-center">
         <div id="over-badge" class="over-badge" aria-live="polite">
-          OVER ⚠ 一度緩めて巻き上げ
+          OVER ⚠ 緩めて巻き上げ
         </div>
         <div id="note-display" class="note-display">--</div>
         <div id="cents-display" class="cents-display">0.0 ¢</div>
         <div id="freq-display" class="freq-display">---.- Hz</div>
+        <div id="sub-metric" class="sub-metric"></div>
         <div id="peg-guide" class="peg-guide">弦を弾いてください</div>
       </div>
+
+      <!-- オクターブ調整モード用アクションボタン -->
+      <button id="btn-oct-ref" class="oct-action-btn is-hidden" type="button">
+        12F HARM を基準にセット
+      </button>
 
       <!-- 起動ボタン（開始後に非表示） -->
       <button id="start-btn" class="start-btn" type="button">
@@ -43,9 +52,7 @@
     </section>
 
     <!-- 下部：6弦モニター＆手動ロックバー -->
-    <footer class="strings-bar" id="strings-bar" aria-label="6弦選択・ロック">
-      <!-- JSで6E〜1Eを生成 -->
-    </footer>
+    <footer class="strings-bar" id="strings-bar" aria-label="6弦選択・ロック"></footer>
   </main>
 </body>
 </html>

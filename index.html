@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>CYBER STROBE TUNER</title>
+  <title>stars-tuner</title>
   <link rel="stylesheet" href="style.css" />
   <script src="script.js" defer></script>
 </head>
@@ -11,9 +11,8 @@
   <main class="tuner-shell">
     <!-- Top Control Panel -->
     <header class="control-bar">
-      <!-- Always visible -->
       <div class="control-top">
-        <button id="btn-mode" class="ctrl-btn is-active" type="button">ROUGH</button>
+        <button id="btn-mode" class="ctrl-btn is-active" type="button">STD</button>
         <span id="status-pill" class="status-pill"></span>
         <div class="control-row">
           <button id="btn-lang" class="ctrl-btn" type="button">JP</button>
@@ -23,16 +22,20 @@
         </div>
       </div>
 
-      <!-- Accordion: Geek / Core Settings -->
+      <!-- Accordion: 3-Row Layout -->
       <div id="pro-drawer" class="pro-drawer is-hidden">
+        <!-- 1段目：6連ペグ / 完了✓ -->
         <div class="control-row">
-          <button id="btn-func" class="ctrl-btn is-active" type="button">FUNC: TUNE</button>
-          <button id="btn-offset" class="ctrl-btn" type="button">OFFSET: OFF</button>
           <button id="btn-head" class="ctrl-btn" type="button">6-IN-LINE</button>
           <button id="btn-check" class="ctrl-btn" type="button">CHECK: OFF</button>
-          <button id="btn-scale" class="ctrl-btn is-hidden" type="button">648mm</button>
         </div>
-        <!-- Alternate Tunings (Bottom) -->
+        <!-- 2段目：補正 / モード / (オクターブ時のみ右隣に赤でスケール出現) -->
+        <div class="control-row">
+          <select id="sel-offset" class="ctrl-select ctrl-select-sm" aria-label="Offset"></select>
+          <select id="sel-func" class="ctrl-select ctrl-select-sm" aria-label="Mode"></select>
+          <button id="btn-scale" class="ctrl-btn is-scale-red is-hidden" type="button">648mm (ST)</button>
+        </div>
+        <!-- 3段目：変則チューニング -->
         <div class="control-row">
           <select id="sel-tuning" class="ctrl-select" aria-label="Tuning"></select>
         </div>
@@ -56,7 +59,7 @@
 
       <!-- Octave Intonation Action Button -->
       <button id="btn-oct-ref" class="oct-action-btn is-hidden" type="button">
-        LOCK 12F HARM AS REF
+        ① MEMORIZE 12F HARMONIC
       </button>
 
       <!-- Mic Start Button -->

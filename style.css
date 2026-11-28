@@ -1,6 +1,6 @@
 :root {
   --bg-void: #05070a;
-  --bg-panel: rgba(11, 16, 24, 0.88);
+  --bg-panel: rgba(11, 16, 24, 0.9);
   --grid-line: rgba(56, 189, 248, 0.05);
   --border-dim: rgba(56, 189, 248, 0.22);
 
@@ -10,8 +10,8 @@
   /* サイバー・ユニバーサルデザイン（ネオンシアン × ネオンピンク） */
   --cyan: #38bdf8;
   --blue-deep: #2563eb;
-  --red: #ec4899;
-  --red-bright: #ff2a85;
+  --pink: #ec4899;
+  --pink-bright: #ff2a85;
 }
 
 * {
@@ -48,43 +48,59 @@ body {
   transition: background-color 0.35s ease, box-shadow 0.35s ease;
 }
 
-/* 音が合った時の背景じわっと変化（ネオンピンク） */
 .tuner-shell.is-goal-bg {
   background-color: rgba(255, 42, 133, 0.22);
   box-shadow: inset 0 0 90px rgba(255, 42, 133, 0.45);
 }
 
+.is-hidden {
+  display: none !important;
+}
+
 /* 上部コントロールバー */
 .control-bar {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
   gap: 6px;
-  padding: 8px 12px;
+  padding: 8px 10px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-dim);
   flex-shrink: 0;
   z-index: 5;
 }
 
-.control-group {
+.control-row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 
+.ctrl-select,
 .ctrl-btn {
-  background: rgba(15, 23, 42, 0.9);
+  background: rgba(15, 23, 42, 0.92);
   color: var(--text-muted);
   border: 1px solid var(--border-dim);
   border-radius: 6px;
-  padding: 6px 10px;
+  padding: 5px 9px;
   font-family: inherit;
-  font-size: clamp(0.68rem, 2.2vw, 0.82rem);
+  font-size: clamp(0.66rem, 2.1vw, 0.8rem);
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+.ctrl-select {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  flex: 1;
+  min-width: 145px;
+}
+
+.ctrl-select option {
+  background: #0b1018;
+  color: var(--text-main);
 }
 
 .ctrl-btn.is-active {
@@ -94,8 +110,8 @@ body {
 }
 
 .ctrl-btn.is-fine {
-  color: var(--red-bright);
-  border-color: var(--red-bright);
+  color: var(--pink-bright);
+  border-color: var(--pink-bright);
   box-shadow: 0 0 12px rgba(255, 42, 133, 0.45);
 }
 
@@ -125,19 +141,19 @@ body {
   text-align: center;
   pointer-events: none;
   gap: 2px;
+  max-width: 66%;
 }
 
 .over-badge {
   opacity: 0;
   transform: translateY(-4px);
   background: rgba(255, 42, 133, 0.18);
-  color: var(--red-bright);
-  border: 1px solid var(--red-bright);
+  color: var(--pink-bright);
+  border: 1px solid var(--pink-bright);
   border-radius: 4px;
   padding: 2px 8px;
-  font-size: clamp(0.62rem, 2vw, 0.78rem);
+  font-size: clamp(0.6rem, 1.9vw, 0.76rem);
   font-weight: 800;
-  letter-spacing: 0.04em;
   box-shadow: 0 0 12px rgba(255, 42, 133, 0.5);
   transition: opacity 0.12s ease, transform 0.12s ease;
 }
@@ -148,7 +164,7 @@ body {
 }
 
 .note-display {
-  font-size: clamp(2.8rem, 12vw, 5.2rem);
+  font-size: clamp(2.6rem, 11vw, 4.8rem);
   font-weight: 900;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -158,37 +174,70 @@ body {
 }
 
 .note-display.is-goal {
-  color: var(--red-bright);
+  color: var(--pink-bright);
   text-shadow: 0 0 28px rgba(255, 42, 133, 0.9);
 }
 
 .cents-display {
-  font-size: clamp(1rem, 3.6vw, 1.5rem);
+  font-size: clamp(0.95rem, 3.4vw, 1.45rem);
   font-weight: 800;
   color: var(--cyan);
   font-variant-numeric: tabular-nums;
 }
 
 .cents-display.is-goal {
-  color: var(--red-bright);
+  color: var(--pink-bright);
 }
 
 .freq-display {
-  font-size: clamp(0.75rem, 2.4vw, 0.95rem);
+  font-size: clamp(0.72rem, 2.2vw, 0.9rem);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
+/* サドル移動mm / 倍音ズレ表示 */
+.sub-metric {
+  margin-top: 3px;
+  font-size: clamp(0.72rem, 2.3vw, 0.92rem);
+  font-weight: 800;
+  color: var(--pink-bright);
+  text-shadow: 0 0 10px rgba(255, 42, 133, 0.45);
+  min-height: 1.2em;
+  font-variant-numeric: tabular-nums;
+}
+
 .peg-guide {
-  margin-top: 6px;
-  font-size: clamp(0.72rem, 2.4vw, 0.95rem);
+  margin-top: 2px;
+  font-size: clamp(0.7rem, 2.2vw, 0.9rem);
   font-weight: 700;
   color: var(--cyan);
-  letter-spacing: 0.03em;
 }
 
 .peg-guide.is-goal {
-  color: var(--red-bright);
+  color: var(--pink-bright);
+}
+
+/* オクターブ基準セットボタン */
+.oct-action-btn {
+  position: absolute;
+  bottom: 12px;
+  z-index: 8;
+  background: rgba(15, 23, 42, 0.92);
+  color: var(--cyan);
+  border: 1px solid var(--cyan);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-family: inherit;
+  font-size: clamp(0.72rem, 2.2vw, 0.85rem);
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+}
+
+.oct-action-btn.is-locked {
+  color: var(--pink-bright);
+  border-color: var(--pink-bright);
+  box-shadow: 0 0 18px rgba(255, 42, 133, 0.5);
 }
 
 /* 起動ボタン */
@@ -206,23 +255,14 @@ body {
   letter-spacing: 0.12em;
   cursor: pointer;
   box-shadow: 0 0 28px rgba(56, 189, 248, 0.55);
-  transition: transform 0.15s ease;
-}
-
-.start-btn:active {
-  transform: scale(0.95);
-}
-
-.start-btn.is-hidden {
-  display: none;
 }
 
 /* 下部6弦バー */
 .strings-bar {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
-  padding: 8px 10px 10px;
+  gap: 5px;
+  padding: 7px 8px 9px;
   background: var(--bg-panel);
   border-top: 1px solid var(--border-dim);
   flex-shrink: 0;
@@ -234,8 +274,8 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 8px 4px;
+  gap: 1px;
+  padding: 6px 2px;
   background: rgba(15, 23, 42, 0.8);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
@@ -246,14 +286,21 @@ body {
 }
 
 .string-btn .s-name {
-  font-size: clamp(0.85rem, 2.8vw, 1.15rem);
+  font-size: clamp(0.82rem, 2.7vw, 1.1rem);
   font-weight: 800;
 }
 
 .string-btn .s-freq {
-  font-size: clamp(0.58rem, 1.8vw, 0.72rem);
+  font-size: clamp(0.55rem, 1.6vw, 0.68rem);
   opacity: 0.75;
   font-variant-numeric: tabular-nums;
+}
+
+.string-btn .s-off {
+  font-size: clamp(0.52rem, 1.5vw, 0.64rem);
+  color: var(--pink-bright);
+  font-weight: 700;
+  min-height: 0.9em;
 }
 
 .string-btn.is-active {
@@ -269,25 +316,16 @@ body {
 }
 
 .string-btn.is-tuned .s-name {
-  color: var(--red-bright);
+  color: var(--pink-bright);
 }
 
 .strings-bar.has-lock .string-btn:not(.is-locked) {
   opacity: 0.4;
 }
 
-/* スマホ横向き対応 */
 @media (orientation: landscape) and (max-height: 480px) {
-  .control-bar {
-    padding: 4px 10px;
-  }
-  .strings-bar {
-    padding: 4px 8px;
-  }
-  .string-btn {
-    padding: 4px 2px;
-  }
-  .note-display {
-    font-size: 2.4rem;
-  }
+  .control-bar { padding: 4px 8px; gap: 4px; }
+  .strings-bar { padding: 4px 6px; }
+  .string-btn { padding: 3px 2px; }
+  .note-display { font-size: 2.2rem; }
 }

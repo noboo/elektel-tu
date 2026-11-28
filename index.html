@@ -3,23 +3,48 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Stars Tuner</title>
+  <title>CYBER STROBE TUNER</title>
   <link rel="stylesheet" href="style.css" />
   <script src="script.js" defer></script>
 </head>
 <body>
-  <main id="kasou-tuner" class="tuner-app">
-    <header class="tuner-header">
-      <div id="tuner-status" class="tuner-status">待機中（弦を弾いてください）</div>
-      <div id="tuner-readout" class="tuner-readout">現在: -- / 目標: --</div>
-      <button id="tuner-start-btn" class="start-btn" type="button">
-        マイクを起動してチューニング開始
-      </button>
+  <main class="tuner-shell">
+    <!-- 上部コントロールパネル -->
+    <header class="control-bar">
+      <div class="control-group" role="group" aria-label="精度モード">
+        <button id="btn-mode" class="ctrl-btn is-active" type="button">MODE: ROUGH</button>
+        <button id="btn-harm" class="ctrl-btn" type="button">HARM 12F: OFF</button>
+      </div>
+      <div class="control-group" role="group" aria-label="ヘッド形状">
+        <button id="btn-head" class="ctrl-btn" type="button">HEAD: 6-IN-LINE</button>
+      </div>
     </header>
 
-    <section class="meters-container" id="meters" aria-label="6弦チューニングメーター">
-      <!-- JSで6弦分の縦グラフを生成 -->
+    <!-- 中央：円形ストロボ計器 -->
+    <section class="scope-stage" aria-label="円形ストロボメーター">
+      <canvas id="strobe-canvas"></canvas>
+
+      <!-- 円の中央オーバーレイ表示 -->
+      <div class="scope-center">
+        <div id="over-badge" class="over-badge" aria-live="polite">
+          OVER ⚠ 一度緩めて巻き上げ
+        </div>
+        <div id="note-display" class="note-display">--</div>
+        <div id="cents-display" class="cents-display">0.0 ¢</div>
+        <div id="freq-display" class="freq-display">---.- Hz</div>
+        <div id="peg-guide" class="peg-guide">弦を弾いてください</div>
+      </div>
+
+      <!-- 起動ボタン（開始後に非表示） -->
+      <button id="start-btn" class="start-btn" type="button">
+        MIC START
+      </button>
     </section>
+
+    <!-- 下部：6弦モニター＆手動ロックバー -->
+    <footer class="strings-bar" id="strings-bar" aria-label="6弦選択・ロック">
+      <!-- JSで6E〜1Eを生成 -->
+    </footer>
   </main>
 </body>
 </html>

@@ -175,6 +175,22 @@ body {
   box-shadow: 0 0 24px rgba(239, 68, 68, 0.95);
 }
 
+.string-freq {
+  font-size: clamp(0.65rem, 1.8vw, 0.85rem);
+  font-weight: 600;
+  color: var(--text-muted);
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  flex-shrink: 0;
+  transition: color 0.15s ease, opacity 0.15s ease;
+}
+
+.string-col.active .string-freq {
+  color: var(--color-offset);
+  opacity: 1;
+}
+
 /* スマホ横向き（高さが狭い画面）の最適化 */
 @media (orientation: landscape) and (max-height: 500px) {
   .tuner-header {

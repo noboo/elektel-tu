@@ -429,7 +429,7 @@ function drawStrobe(dt) {
 
   const mode = getFuncMode();
   const stopZone = isFineMode ? 0.4 : 1.5;
-  const maxSpeed = isFineMode ? 1.8 : 1.3;
+  const maxSpeed = isFineMode ? 2.2 : 1.6;
   const dirSign = lastTargetIdx !== null ? getPegDirectionSign(lastTargetIdx) : 1;
 
   let targetOuterVel = 0;

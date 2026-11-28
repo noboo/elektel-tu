@@ -273,7 +273,7 @@ function drawStrobe(dt) {
       const sign = smoothedCents >= 0 ? 1 : -1;
       const norm = Math.min(1, absCents / 50);
       // 大きくズレている時は速く、近づくほどペグを回す感覚に近い超スローへ
-      const maxSpeed = isFineMode ? 3.2 : 2.5;
+      const maxSpeed = isFineMode ? 2.4 : 1.8;
       targetVelocity = sign * norm * maxSpeed * dirSign;
     }
   }
@@ -283,7 +283,7 @@ function drawStrobe(dt) {
   if (Math.abs(currentVelocity) < 0.01) currentVelocity = 0;
 
   outerAngle += currentVelocity * dt;
-  innerAngle += currentVelocity * 2.2 * dt;
+  innerAngle += currentVelocity * 1.4 * dt;
 
   const activeColor = isInGoal ? '#ff2a85' : '#38bdf8';
   const dimColor = isInGoal ? 'rgba(255, 42, 133, 0.3)' : 'rgba(56, 189, 248, 0.16)';

@@ -1,0 +1,150 @@
+:root {
+  --bg-base: #0b0e14;
+  --bg-panel: #141923;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --text-main: #f8fafc;
+  --text-muted: #64748b;
+  --lamp-off: #1e2636;
+
+  /* メーター発光色（赤 → 橙 → 黄 → 合格のシアンブルー） */
+  --color-low: #ef4444;
+  --color-mid: #f97316;
+  --color-high: #eab308;
+  --color-goal: #38bdf8;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--bg-base);
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tuner-app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  padding: clamp(12px, 2.5vw, 24px);
+  padding-bottom: max(clamp(12px, 2.5vw, 24px), env(safe-area-inset-bottom));
+  gap: clamp(12px, 2vh, 20px);
+}
+
+.tuner-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.tuner-status {
+  font-size: clamp(1.1rem, 3.5vw, 1.75rem);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--color-high);
+  text-align: center;
+  min-height: 1.5em;
+  transition: color 0.15s ease;
+}
+
+.tuner-status.is-goal {
+  color: var(--color-goal);
+  text-shadow: 0 0 14px rgba(56, 189, 248, 0.6);
+}
+
+.start-btn {
+  background: linear-gradient(135deg, #3b82f6, #06b6d4);
+  color: #fff;
+  border: none;
+  padding: 14px 28px;
+  font-size: clamp(0.95rem, 2.5vw, 1.1rem);
+  font-weight: 700;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(6, 182, 212, 0.35);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.start-btn:active {
+  transform: scale(0.97);
+}
+
+.start-btn.is-hidden {
+  display: none;
+}
+
+.meters-container {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: clamp(6px, 1.5vw, 16px);
+  background: var(--bg-panel);
+  padding: clamp(12px, 2vw, 24px);
+  border-radius: 16px;
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.4);
+}
+
+.string-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: clamp(3px, 0.8vh, 8px);
+  min-width: 0;
+}
+
+.string-label {
+  margin-top: clamp(6px, 1vh, 12px);
+  font-weight: 700;
+  font-size: clamp(0.85rem, 2.5vw, 1.25rem);
+  color: var(--text-muted);
+  transition: color 0.15s ease, transform 0.15s ease;
+  flex-shrink: 0;
+}
+
+.string-col.active .string-label {
+  color: var(--text-main);
+  transform: scale(1.1);
+}
+
+.lamp {
+  width: 100%;
+  flex: 1;
+  background: var(--lamp-off);
+  border-radius: clamp(3px, 0.6vw, 6px);
+  transition: background 0.06s ease, box-shadow 0.06s ease;
+}
+
+.lamp.on-low {
+  background: var(--color-low);
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.6);
+}
+
+.lamp.on-mid {
+  background: var(--color-mid);
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.65);
+}
+
+.lamp.on-high {
+  background: var(--color-high);
+  box-shadow: 0 0 12px rgba(234, 179, 8, 0.7);
+}
+
+.lamp.on-goal {
+  background: var(--color-goal);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
+  flex: 1.35;
+}

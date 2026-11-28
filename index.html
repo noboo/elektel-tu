@@ -1,190 +1,24 @@
-<div id="kasou-tuner">
-  <button id="tuner-start-btn" onclick="startTuner()">マイクを起動してチューニング開始</button>
-  <div id="tuner-status">待機中（弦を弾いてください）</div>
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Stars Tuner</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <main id="kasou-tuner" class="tuner-app">
+    <header class="tuner-header">
+      <div id="tuner-status" class="tuner-status">待機中（弦を弾いてください）</div>
+      <button id="tuner-start-btn" class="start-btn" type="button">
+        マイクを起動してチューニング開始
+      </button>
+    </header>
 
-  <div class="meters-container" id="meters">
-    <!-- JSで6弦分の縦グラフを生成 -->
-  </div>
-</div>
-
-<style>
-  #kasou-tuner {
-    background: #111;
-    color: #fff;
-    padding: 20px;
-    border-radius: 12px;
-    max-width: 420px;
-    margin: 0 auto;
-    font-family: sans-serif;
-    text-align: center;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
-  }
-  #tuner-start-btn {
-    background: #e74c3c;
-    color: #fff;
-    border: none;
-    padding: 12px 24px;
-    font-size: 16px;
-    font-weight: bold;
-    border-radius: 8px;
-    cursor: pointer;
-    margin-bottom: 12px;
-  }
-  #tuner-status {
-    font-size: 18px;
-    font-weight: bold;
-    margin-bottom: 16px;
-    min-height: 24px;
-    color: #f1c40f;
-  }
-  .meters-container {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    background: #1e1e1e;
-    padding: 15px 10px;
-    border-radius: 8px;
-    border: 2px solid #333;
-  }
-  .string-col {
-    flex: 1;
-    display: flex;
-    flex-direction: column-reverse; /* 下から上へ積み上げる */
-    align-items: center;
-    gap: 4px;
-  }
-  .string-label {
-    margin-top: 8px;
-    font-weight: bold;
-    font-size: 14px;
-    color: #aaa;
-  }
-  .string-col.active .string-label {
-    color: #fff;
-  }
-  .lamp {
-    width: 100%;
-    height: 10px;
-    background: #2c2c2c;
-    border-radius: 2px;
-    transition: background 0.05s;
-  }
-  /* ランプの点灯色（下から赤→黄→頂上は合格の緑） */
-  .lamp.on-low { background: #e74c3c; box-shadow: 0 0 6px #e74c3c; }
-  .lamp.on-mid { background: #f39c12; box-shadow: 0 0 6px #f39c12; }
-  .lamp.on-high { background: #f1c40f; box-shadow: 0 0 8px #f1c40f; }
-  .lamp.on-goal { background: #2ecc71; box-shadow: 0 0 12px #2ecc71; height: 14px; }
-</style>
-
-<script>
-const STRINGS = [
-  { name: '6E', freq: 82.41 },
-  { name: '5A', freq: 110.00 },
-  { name: '4D', freq: 146.83 },
-  { name: '3G', freq: 196.00 },
-  { name: '2B', freq: 246.94 },
-  { name: '1E', freq: 329.63 }
-];
-const LAMP_COUNT = 15; // 1列あたりのランプ数（15点満点風）
-
-// 6本の縦メーターを生成
-const metersEl = document.getElementById('meters');
-STRINGS.forEach((s, idx) => {
-  const col = document.createElement('div');
-  col.className = 'string-col';
-  col.id = `col-${idx}`;
-  
-  const label = document.createElement('div');
-  label.className = 'string-label';
-  label.textContent = s.name;
-  col.appendChild(label);
-
-  for (let i = 0; i < LAMP_COUNT; i++) {
-    const lamp = document.createElement('div');
-    lamp.className = 'lamp';
-    lamp.id = `lamp-${idx}-${i}`;
-    col.appendChild(lamp);
-  }
-  metersEl.appendChild(col);
-});
-
-let audioCtx, analyser, buf;
-
-async function startTuner() {
-  document.getElementById('tuner-start-btn').style.display = 'none';
-  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const source = audioCtx.createMediaStreamSource(stream);
-  analyser = audioCtx.createAnalyser();
-  analyser.fftSize = 2048;
-  buf = new Float32Array(analyser.fftSize);
-  source.connect(analyser);
-  updatePitch();
-}
-
-// 自己相関法によるピッチ検出
-function autoCorrelate(buffer, sampleRate) {
-  let rms = 0;
-  for (let i = 0; i < buffer.length; i++) rms += buffer[i] * buffer[i];
-  rms = Math.sqrt(rms / buffer.length);
-  if (rms < 0.015) return -1; // 音が小さすぎる場合は無視
-
-  let r1 = 0, r2 = buffer.length - 1, thres = 0.2;
-  for (let i = 0; i < buffer.length / 2; i++) if (Math.abs(buffer[i]) < thres) { r1 = i; break; }
-  for (let i = 1; i < buffer.length / 2; i++) if (Math.abs(buffer[buffer.length - i]) < thres) { r2 = buffer.length - i; break; }
-  buffer = buffer.slice(r1, r2);
-  const c = new Array(buffer.length).fill(0);
-  for (let i = 0; i < buffer.length; i++)
-    for (let j = 0; j < buffer.length - i; j++)
-      c[i] = c[i] + buffer[j] * buffer[j + i];
-
-  let d = 0; while (c[d] > c[d + 1]) d++;
-  let maxval = -1, maxpos = -1;
-  for (let i = d; i < buffer.length; i++) {
-    if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
-  }
-  return sampleRate / maxpos;
-}
-
-function updatePitch() {
-  analyser.getFloatTimeDomainData(buf);
-  const freq = autoCorrelate(buf, audioCtx.sampleRate);
-
-  // 全ランプ一旦リセット
-  document.querySelectorAll('.lamp').forEach(l => l.className = 'lamp');
-  document.querySelectorAll('.string-col').forEach(c => c.classList.remove('active'));
-
-  if (freq > 60 && freq < 400) {
-    // 最も近い弦を探す
-    let closestIdx = 0;
-    let minDiff = Infinity;
-    STRINGS.forEach((s, idx) => {
-      const diff = Math.abs(freq - s.freq);
-      if (diff < minDiff) { minDiff = diff; closestIdx = idx; }
-    });
-
-    const target = STRINGS[closestIdx];
-    // セント（音程のズレ）を計算（0なら完璧、±50セントで半音ズレ）
-    const cents = 1200 * Math.log2(freq / target.freq);
-    const absCents = Math.abs(cents);
-
-    // ズレが小さいほどランプが高く積み上がる（仮装大賞の得点イメージ）
-    // ±50セント以内ならスコア化（0セントで15点満点）
-    let score = Math.max(0, Math.round(LAMP_COUNT * (1 - absCents / 40)));
-    
-    document.getElementById(`col-${closestIdx}`).classList.add('active');
-    const statusText = absCents <= 3 ? `★ ${target.name} 合格！(ピッタリ)` : 
-                       cents < 0 ? `${target.name} : 低い（もっと締める）` : `${target.name} : 高い（緩める）`;
-    document.getElementById('tuner-status').textContent = statusText;
-
-    for (let i = 0; i < score; i++) {
-      const lamp = document.getElementById(`lamp-${closestIdx}-${i}`);
-      if (i === LAMP_COUNT - 1) lamp.classList.add('on-goal');
-      else if (i >= 10) lamp.classList.add('on-high');
-      else if (i >= 5) lamp.classList.add('on-mid');
-      else lamp.classList.add('on-low');
-    }
-  }
-  requestAnimationFrame(updatePitch);
-}
-</script>
+    <section class="meters-container" id="meters" aria-label="6弦チューニングメーター">
+      <!-- JSで6弦分の縦グラフを生成 -->
+    </section>
+  </main>
+</body>
+</html>

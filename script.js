@@ -1,6 +1,79 @@
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-// 音名（例: 'E2', 'D#3'）から周波数(Hz)を算出
+// 日英辞書（デフォルトは英語、日本語環境のみ自動で日本語）
+const I18N = {
+  ja: {
+    langBtn: 'EN',
+    geekClosed: '⚙ コア設定 ▾',
+    geekOpen: '⚙ コア設定 ▴',
+    modeRough: 'ざっくり',
+    modeFine: '繊細 (0.1¢)',
+    funcPrefix: 'モード: ',
+    funcNames: { TUNE: '通常', 'HARM 12F': '12F倍音', OVERTONE: '弦劣化', OCTAVE: 'オクターブ' },
+    offsetPrefix: '補正: ',
+    headInline: '6連ペグ',
+    head33: '3+3ペグ',
+    checkOn: '完了✓: ON',
+    checkOff: '完了✓: OFF',
+    overBadge: 'OVER ⚠ 緩めて巻き上げ',
+    pluckPrompt: '弦を弾いてください',
+    micError: 'マイクへのアクセスを許可してください',
+    octSetBtn: '12F HARM を基準にセット',
+    octLockBtn: (hz) => `基準LOCK: ${hz}Hz (タップで解除)`,
+    octNeedHarm: '12Fハーモニクスを鳴らしながら押してください',
+    octHint: '12Fハーモニクスを弾いて下のボタンで固定',
+    octPerfect: '★ オクターブ完璧 (±0.0mm)',
+    octDone: 'サドル調整完了',
+    octBack: (mm) => `サドルを後ろへ +${mm} mm`,
+    octBackGuide: '12F実音が高い → 弦を長くする',
+    octFwd: (mm) => `サドルを前へ ${mm} mm`,
+    octFwdGuide: '12F実音が低い → 弦を短くする',
+    octFreqLine: (f, r) => `12F実音 ${f}Hz / 基準 ${r}Hz`,
+    overtoneBad: '⚠ 弦劣化の兆候',
+    overtoneGood: '倍音良好',
+    overtoneLine: (s, c, st) => `2倍音ズレ: ${s}${c}¢ (${st})`,
+    goalLocked: '★ LOCKED / 完了',
+    goalOk: '★ ピッタリ！',
+    lowGuide: (a) => `${a} 低い（ペグを締める）`,
+    highGuide: (a) => `${a} 高い（緩めて巻き上げ）`
+  },
+  en: {
+    langBtn: 'JP',
+    geekClosed: '⚙ GEEK ▾',
+    geekOpen: '⚙ GEEK ▴',
+    modeRough: 'ROUGH',
+    modeFine: 'FINE (0.1¢)',
+    funcPrefix: 'FUNC: ',
+    funcNames: { TUNE: 'TUNE', 'HARM 12F': 'HARM 12F', OVERTONE: 'OVERTONE', OCTAVE: 'OCTAVE' },
+    offsetPrefix: 'OFFSET: ',
+    headInline: '6-IN-LINE',
+    head33: '3+3 HEAD',
+    checkOn: 'CHECK: ON',
+    checkOff: 'CHECK: OFF',
+    overBadge: 'OVER ⚠ LOOSEN & TUNE UP',
+    pluckPrompt: 'Pluck a string',
+    micError: 'Please allow microphone access',
+    octSetBtn: 'LOCK 12F HARM AS REF',
+    octLockBtn: (hz) => `REF LOCKED: ${hz}Hz (Tap to reset)`,
+    octNeedHarm: 'Play 12F harmonic while tapping',
+    octHint: 'Play 12F harmonic & tap button below',
+    octPerfect: '★ INTONATION PERFECT (±0.0mm)',
+    octDone: 'Saddle aligned',
+    octBack: (mm) => `MOVE SADDLE BACK +${mm} mm`,
+    octBackGuide: '12F fretted is sharp → lengthen string',
+    octFwd: (mm) => `MOVE SADDLE FWD ${mm} mm`,
+    octFwdGuide: '12F fretted is flat → shorten string',
+    octFreqLine: (f, r) => `12F ${f}Hz / REF ${r}Hz`,
+    overtoneBad: '⚠ Worn string?',
+    overtoneGood: 'Harmonics OK',
+    overtoneLine: (s, c, st) => `2nd Harm: ${s}${c}¢ (${st})`,
+    goalLocked: '★ LOCKED / DONE',
+    goalOk: '★ IN TUNE!',
+    lowGuide: (a) => `${a} FLAT (Tighten peg)`,
+    highGuide: (a) => `${a} SHARP (Loosen & tune up)`
+  }
+};
+
 function noteToFreq(noteStr) {
   const m = /^([A-G]#?)(\d)$/.exec(noteStr);
   if (!m) return 440;
@@ -10,11 +83,10 @@ function noteToFreq(noteStr) {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-// 変則チューニング一覧（1行追加するだけで増やせます）
 const TUNINGS = {
   STD:       { label: 'STD (E A D G B E)',    notes: ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
   DROP_D:    { label: 'DROP D',               notes: ['D2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
-  HALF_DOWN: { label: 'Eb (半音下げ)',         notes: ['D#2', 'G#2', 'C#3', 'F#3', 'A#3', 'D#4'] },
+  HALF_DOWN: { label: 'Eb (Half-Step Down)',  notes: ['D#2', 'G#2', 'C#3', 'F#3', 'A#3', 'D#4'] },
   OPEN_G:    { label: 'OPEN G (Keith)',       notes: ['D2', 'G2', 'D3', 'G3', 'B3', 'D4'] },
   DADGAD:    { label: 'DADGAD (Page)',        notes: ['D2', 'A2', 'D3', 'G3', 'A3', 'D4'] },
   OPEN_C:    { label: 'OPEN C (Page)',        notes: ['C2', 'G2', 'C3', 'G3', 'C4', 'E4'] },
@@ -22,12 +94,11 @@ const TUNINGS = {
   NAME:      { label: 'NAME (Goo Goo Dolls)', notes: ['D2', 'A2', 'E3', 'A3', 'E4', 'E4'] }
 };
 
-// 響き補正オフセット（各弦のセント値: 6弦〜1弦）
 const OFFSETS = [
-  { key: 'OFF', label: 'OFFSET: OFF', cents: [0, 0, 0, 0, 0, 0] },
-  { key: 'GTR', label: 'OFFSET: GTR', cents: [-2.3, -1.8, -1.0, -1.0, -1.0, -2.3] },
-  { key: 'EVH', label: 'OFFSET: EVH', cents: [0, 0, 0, 0, -12.0, 0] },
-  { key: 'JT',  label: 'OFFSET: JT',  cents: [-3.0, -6.0, -8.0, -4.0, -6.0, -3.0] }
+  { key: 'OFF', cents: [0, 0, 0, 0, 0, 0] },
+  { key: 'GTR', cents: [-2.3, -1.8, -1.0, -1.0, -1.0, -2.3] },
+  { key: 'EVH', cents: [0, 0, 0, 0, -12.0, 0] },
+  { key: 'JT',  cents: [-3.0, -6.0, -8.0, -4.0, -6.0, -3.0] }
 ];
 
 const FUNC_MODES = ['TUNE', 'HARM 12F', 'OVERTONE', 'OCTAVE'];
@@ -48,6 +119,7 @@ const btnScale = document.getElementById('btn-scale');
 const btnOctRef = document.getElementById('btn-oct-ref');
 const stringsBar = document.getElementById('strings-bar');
 const btnProToggle = document.getElementById('btn-pro-toggle');
+const btnLang = document.getElementById('btn-lang');
 const proDrawer = document.getElementById('pro-drawer');
 const statusPill = document.getElementById('status-pill');
 
@@ -58,10 +130,11 @@ const subMetricEl = document.getElementById('sub-metric');
 const pegGuideEl = document.getElementById('peg-guide');
 const overBadgeEl = document.getElementById('over-badge');
 
-// 設定ステート
+// 設定ステート（日本語ブラウザのみ ja、それ以外はすべて en）
+let lang = (navigator.language || '').toLowerCase().startsWith('ja') ? 'ja' : 'en';
 let currentTuningKey = 'STD';
 let offsetIdx = 0;
-let funcIdx = 0; // 0:TUNE, 1:HARM 12F, 2:OVERTONE, 3:OCTAVE
+let funcIdx = 0;
 let scaleIdx = 0;
 let isFineMode = false;
 let headType = '6-IN-LINE';
@@ -69,11 +142,9 @@ let lockedIdx = null;
 let isCheckEnabled = false;
 const tunedStrings = new Array(6).fill(false);
 
-// オクターブ調整ステート
-let octRefFreq = null;        // 記憶した12Fハーモニクス周波数
+let octRefFreq = null;
 let latestDetectedFreq = -1;
 
-// オーディオ・解析ステート
 let audioCtx = null;
 let analyser = null;
 let timeBuf = null;
@@ -83,23 +154,53 @@ const freqHistory = [];
 let lastValidTime = 0;
 let lastTargetIdx = null;
 let smoothedCents = 0;
-let smoothedInnerCents = 0; // 倍音チェッカー・オクターブ時の内周リング用
+let smoothedInnerCents = 0;
 let isInGoal = false;
 let goalStartTime = 0;
 let isSignalActive = false;
 
-// ストロボ回転角度・慣性スピード
 let outerAngle = 0;
 let innerAngle = 0;
 let outerVelocity = 0;
 let innerVelocity = 0;
 let lastFrameTime = performance.now();
 
+function t() {
+  return I18N[lang];
+}
+
 function getFuncMode() {
   return FUNC_MODES[funcIdx];
 }
 
-// 現在のチューニング＆オフセットを反映した6弦データ
+function applyLanguage() {
+  const dict = t();
+  document.documentElement.lang = lang;
+  btnLang.textContent = dict.langBtn;
+
+  const isOpen = !proDrawer.classList.contains('is-hidden');
+  btnProToggle.textContent = isOpen ? dict.geekOpen : dict.geekClosed;
+
+  btnMode.textContent = isFineMode ? dict.modeFine : dict.modeRough;
+  const mode = getFuncMode();
+  btnFunc.textContent = `${dict.funcPrefix}${dict.funcNames[mode]}`;
+  btnOffset.textContent = `${dict.offsetPrefix}${OFFSETS[offsetIdx].key}`;
+  btnHead.textContent = headType === '6-IN-LINE' ? dict.headInline : dict.head33;
+  btnCheck.textContent = isCheckEnabled ? dict.checkOn : dict.checkOff;
+  overBadgeEl.textContent = dict.overBadge;
+
+  if (octRefFreq !== null) {
+    btnOctRef.textContent = dict.octLockBtn(octRefFreq.toFixed(1));
+  } else {
+    btnOctRef.textContent = dict.octSetBtn;
+  }
+
+  if (!isSignalActive) {
+    pegGuideEl.textContent = dict.pluckPrompt;
+  }
+  updateStatusPill();
+}
+
 function getCurrentStrings() {
   const notes = TUNINGS[currentTuningKey].notes;
   const offCents = OFFSETS[offsetIdx].cents;
@@ -108,15 +209,10 @@ function getCurrentStrings() {
     const offset = offCents[i];
     const targetFreq = baseFreq * Math.pow(2, offset / 1200);
     const shortNote = noteStr.replace(/\d/, '');
-    return {
-      name: `${6 - i}${shortNote}`,
-      freq: targetFreq,
-      offset
-    };
+    return { name: `${6 - i}${shortNote}`, freq: targetFreq, offset };
   });
 }
 
-// ドロップダウン初期化
 Object.entries(TUNINGS).forEach(([key, val]) => {
   const opt = document.createElement('option');
   opt.value = key;
@@ -187,30 +283,32 @@ function resetTracking() {
 
 function resetOctaveRef() {
   octRefFreq = null;
-  btnOctRef.textContent = '12F HARM を基準にセット';
+  btnOctRef.textContent = t().octSetBtn;
   btnOctRef.classList.remove('is-locked');
   subMetricEl.textContent = '';
 }
 
-// 閉じている時に「今STD以外の何かがON」なら小さく表示して迷子防止
 function updateStatusPill() {
   const tags = [];
   if (currentTuningKey !== 'STD') tags.push(currentTuningKey);
   if (offsetIdx !== 0) tags.push(OFFSETS[offsetIdx].key);
-  if (getFuncMode() !== 'TUNE') tags.push(getFuncMode());
+  if (getFuncMode() !== 'TUNE') tags.push(t().funcNames[getFuncMode()]);
   statusPill.textContent = tags.join(' / ');
 }
 
-// アコーディオン開閉
-btnProToggle.addEventListener('click', () => {
-  const isOpen = !proDrawer.classList.toggle('is-hidden');
-  btnProToggle.textContent = isOpen ? '⚙ PRO ▴' : '⚙ PRO ▾';
-  btnProToggle.classList.toggle('is-active', isOpen);
-  btnProToggle.setAttribute('aria-expanded', String(isOpen));
-  resizeCanvas(); // 開閉でCanvasの高さが変わるので再計算
+btnLang.addEventListener('click', () => {
+  lang = lang === 'ja' ? 'en' : 'ja';
+  applyLanguage();
 });
 
-// コントロールイベント
+btnProToggle.addEventListener('click', () => {
+  const isOpen = !proDrawer.classList.toggle('is-hidden');
+  btnProToggle.textContent = isOpen ? t().geekOpen : t().geekClosed;
+  btnProToggle.classList.toggle('is-active', isOpen);
+  btnProToggle.setAttribute('aria-expanded', String(isOpen));
+  resizeCanvas();
+});
+
 selTuning.addEventListener('change', () => {
   currentTuningKey = selTuning.value;
   tunedStrings.fill(false);
@@ -222,23 +320,21 @@ selTuning.addEventListener('change', () => {
 
 btnOffset.addEventListener('click', () => {
   offsetIdx = (offsetIdx + 1) % OFFSETS.length;
-  btnOffset.textContent = OFFSETS[offsetIdx].label;
   btnOffset.classList.toggle('is-active', offsetIdx !== 0);
   resetTracking();
   renderStringsBar();
-  updateStatusPill();
+  applyLanguage();
 });
 
 btnHead.addEventListener('click', () => {
   headType = headType === '6-IN-LINE' ? '3+3' : '6-IN-LINE';
-  btnHead.textContent = headType;
   btnHead.classList.toggle('is-active', headType === '3+3');
+  applyLanguage();
 });
 
 btnFunc.addEventListener('click', () => {
   funcIdx = (funcIdx + 1) % FUNC_MODES.length;
   const mode = getFuncMode();
-  btnFunc.textContent = `FUNC: ${mode}`;
   btnFunc.classList.toggle('is-fine', mode === 'OCTAVE' || mode === 'OVERTONE');
   btnFunc.classList.toggle('is-active', mode === 'TUNE' || mode === 'HARM 12F');
 
@@ -250,25 +346,25 @@ btnFunc.addEventListener('click', () => {
   resetOctaveRef();
   subMetricEl.textContent = '';
   renderStringsBar();
-  updateStatusPill();
+  applyLanguage();
 });
 
 btnMode.addEventListener('click', () => {
   isFineMode = !isFineMode;
-  btnMode.textContent = isFineMode ? 'FINE (0.1¢)' : 'ROUGH';
   btnMode.classList.toggle('is-fine', isFineMode);
   btnMode.classList.toggle('is-active', !isFineMode);
   resetTracking();
+  applyLanguage();
 });
 
 btnCheck.addEventListener('click', () => {
   isCheckEnabled = !isCheckEnabled;
-  btnCheck.textContent = isCheckEnabled ? 'CHECK: ON' : 'CHECK: OFF';
   btnCheck.classList.toggle('is-active', isCheckEnabled);
   if (!isCheckEnabled) {
     tunedStrings.fill(false);
     updateStringButtons(lastTargetIdx);
   }
+  applyLanguage();
 });
 
 btnScale.addEventListener('click', () => {
@@ -283,10 +379,10 @@ btnOctRef.addEventListener('click', () => {
   }
   if (latestDetectedFreq > 100) {
     octRefFreq = latestDetectedFreq;
-    btnOctRef.textContent = `基準LOCK: ${octRefFreq.toFixed(1)}Hz (タップで解除)`;
+    btnOctRef.textContent = t().octLockBtn(octRefFreq.toFixed(1));
     btnOctRef.classList.add('is-locked');
   } else {
-    pegGuideEl.textContent = '12Fハーモニクスを鳴らしながら押してください';
+    pegGuideEl.textContent = t().octNeedHarm;
   }
 });
 
@@ -295,7 +391,6 @@ function getPegDirectionSign(stringIdx) {
   return 1;
 }
 
-// マイク起動（FFT 8192で倍音検出の精度を確保）
 async function startTuner() {
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -309,20 +404,19 @@ async function startTuner() {
     const source = audioCtx.createMediaStreamSource(stream);
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = 8192;
-    timeBuf = new Float32Array(4096); // 自己相関は軽快な4096サンプルで処理
+    timeBuf = new Float32Array(4096);
     freqBuf = new Float32Array(analyser.frequencyBinCount);
     source.connect(analyser);
 
     startBtn.classList.add('is-hidden');
-    pegGuideEl.textContent = '弦を弾いてください';
+    pegGuideEl.textContent = t().pluckPrompt;
   } catch (err) {
-    pegGuideEl.textContent = 'マイクへのアクセスを許可してください';
+    pegGuideEl.textContent = t().micError;
     console.error(err);
   }
 }
 startBtn.addEventListener('click', startTuner);
 
-// パラボラ補間付き自己相関法（0.1セント精度）
 function autoCorrelate(buffer, sampleRate) {
   let rms = 0;
   for (let i = 0; i < buffer.length; i++) rms += buffer[i] * buffer[i];
@@ -367,7 +461,6 @@ function autoCorrelate(buffer, sampleRate) {
   return sampleRate / (maxpos + shift);
 }
 
-// FFTから2倍音(2*f0)のピークを検出し、基音とのセント差（インハーモニシティ）を返す
 function detectSecondHarmonicCents(f0) {
   analyser.getFloatFrequencyData(freqBuf);
   const binHz = audioCtx.sampleRate / analyser.fftSize;
@@ -381,14 +474,10 @@ function detectSecondHarmonicCents(f0) {
   const end = Math.min(freqBuf.length - 2, centerBin + searchRadius);
 
   for (let i = start; i <= end; i++) {
-    if (freqBuf[i] > peakDb) {
-      peakDb = freqBuf[i];
-      peakBin = i;
-    }
+    if (freqBuf[i] > peakDb) { peakDb = freqBuf[i]; peakBin = i; }
   }
   if (peakDb < -85) return null;
 
-  // パラボラ補間でピーク周波数を精密化
   const y1 = freqBuf[peakBin - 1], y2 = freqBuf[peakBin], y3 = freqBuf[peakBin + 1];
   const denom = 2 * (2 * y2 - y1 - y3);
   const shift = denom !== 0 ? (y3 - y1) / denom : 0;
@@ -397,8 +486,6 @@ function detectSecondHarmonicCents(f0) {
   return 1200 * Math.log2(measured2f / expectedHz);
 }
 
-// 12Fオクターブ調整のサドル移動量(mm)計算
-// +値 = 後ろ（ブリッジ側・弦長を長くする）、-値 = 前（ネック側・弦長を短くする）
 function calcSaddleOffsetMm(scaleMm, centsDiff) {
   return scaleMm * (1 - Math.pow(2, -centsDiff / 1200));
 }
@@ -417,7 +504,6 @@ function resizeCanvas() {
 }
 window.addEventListener('resize', resizeCanvas);
 
-// 円形ストロボリング描画
 function drawStrobe(dt) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -429,6 +515,7 @@ function drawStrobe(dt) {
 
   const mode = getFuncMode();
   const stopZone = isFineMode ? 0.4 : 1.5;
+  // 最高回転スピード（FINE : ROUGH）
   const maxSpeed = isFineMode ? 2.2 : 1.6;
   const dirSign = lastTargetIdx !== null ? getPegDirectionSign(lastTargetIdx) : 1;
 
@@ -437,7 +524,6 @@ function drawStrobe(dt) {
 
   if (isSignalActive) {
     if (mode === 'OCTAVE' && octRefFreq !== null) {
-      // オクターブ比較中：外周は基準ロックで静止、内周が12F実音のズレで回転
       targetOuterVel = 0;
       const absInner = Math.abs(smoothedInnerCents);
       if (absInner > stopZone) {
@@ -445,7 +531,6 @@ function drawStrobe(dt) {
         targetInnerVel = sign * Math.min(1, absInner / 50) * maxSpeed * 1.4;
       }
     } else {
-      // 外周：基音（または12F HARM）のズレ
       const absOuter = Math.abs(smoothedCents);
       if (absOuter > stopZone) {
         const sign = smoothedCents >= 0 ? 1 : -1;
@@ -453,20 +538,17 @@ function drawStrobe(dt) {
       }
 
       if (mode === 'OVERTONE') {
-        // 倍音チェッカー：内周は2倍音のズレで独立回転
         const absInner = Math.abs(smoothedInnerCents);
         if (absInner > 1.0) {
           const sign = smoothedInnerCents >= 0 ? 1 : -1;
           targetInnerVel = sign * Math.min(1, absInner / 30) * maxSpeed * 1.5;
         }
       } else {
-        // 通常・HARMモード：内周は外周の1.4倍速
         targetInnerVel = targetOuterVel * 1.4;
       }
     }
   }
 
-  // 慣性ブレーキ
   const smoothRate = isSignalActive ? 10 : 4;
   outerVelocity += (targetOuterVel - outerVelocity) * Math.min(1, dt * smoothRate);
   innerVelocity += (targetInnerVel - innerVelocity) * Math.min(1, dt * smoothRate);
@@ -480,14 +562,12 @@ function drawStrobe(dt) {
   const activeColor = isOuterGoal ? '#ff2a85' : '#38bdf8';
   const dimColor = isOuterGoal ? 'rgba(255, 42, 133, 0.3)' : 'rgba(56, 189, 248, 0.16)';
 
-  // 1. 外周ガイドリング
   ctx.beginPath();
   ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
   ctx.strokeStyle = dimColor;
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // 2. 外周：極太ストロボセグメント（16分割）
   const outerSegments = 16;
   const outerR = baseR * 0.90;
   const segArc = (Math.PI * 2) / outerSegments;
@@ -513,7 +593,6 @@ function drawStrobe(dt) {
   }
   ctx.restore();
 
-  // 3. 内周：独立ストロボリング（24分割）
   const innerSegments = 24;
   const innerR = baseR * 0.72;
   const innerArc = (Math.PI * 2) / innerSegments;
@@ -541,7 +620,6 @@ function drawStrobe(dt) {
   }
   ctx.restore();
 
-  // 4. 12時位置ターゲット照準
   ctx.save();
   ctx.translate(cx, cy);
   ctx.beginPath();
@@ -558,7 +636,6 @@ function drawStrobe(dt) {
   ctx.restore();
 }
 
-// メインループ
 function loop(now) {
   const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
   lastFrameTime = now;
@@ -568,6 +645,7 @@ function loop(now) {
     const rawFreq = autoCorrelate(timeBuf, audioCtx.sampleRate);
     const mode = getFuncMode();
     const isHighRange = mode === 'HARM 12F' || mode === 'OCTAVE';
+    const dict = t();
 
     const minFreq = isHighRange ? 100 : 50;
     const maxFreq = isHighRange ? 900 : 480;
@@ -599,7 +677,6 @@ function loop(now) {
       const alpha = isFineMode ? 0.35 : 0.18;
 
       if (mode === 'OCTAVE' && octRefFreq !== null) {
-        // オクターブ比較モード（12F実音 vs 記憶した12F HARM）
         const octCents = 1200 * Math.log2(freq / octRefFreq);
         smoothedInnerCents = smoothedInnerCents * (1 - alpha) + octCents * alpha;
 
@@ -616,21 +693,20 @@ function loop(now) {
 
         const sign = smoothedInnerCents >= 0 ? '+' : '';
         centsEl.textContent = `${sign}${smoothedInnerCents.toFixed(1)} ¢`;
-        freqEl.textContent = `12F実音 ${freq.toFixed(1)}Hz / 基準 ${octRefFreq.toFixed(1)}Hz`;
+        freqEl.textContent = dict.octFreqLine(freq.toFixed(1), octRefFreq.toFixed(1));
 
         if (isInGoal) {
-          subMetricEl.textContent = '★ オクターブ完璧 (±0.0mm)';
-          pegGuideEl.textContent = 'サドル調整完了';
+          subMetricEl.textContent = dict.octPerfect;
+          pegGuideEl.textContent = dict.octDone;
         } else if (mm > 0) {
-          subMetricEl.textContent = `サドルを後ろへ +${mm.toFixed(2)} mm`;
-          pegGuideEl.textContent = '12F実音が高い → 弦を長くする';
+          subMetricEl.textContent = dict.octBack(mm.toFixed(2));
+          pegGuideEl.textContent = dict.octBackGuide;
         } else {
-          subMetricEl.textContent = `サドルを前へ ${mm.toFixed(2)} mm`;
-          pegGuideEl.textContent = '12F実音が低い → 弦を短くする';
+          subMetricEl.textContent = dict.octFwd(mm.toFixed(2));
+          pegGuideEl.textContent = dict.octFwdGuide;
         }
         updateStringButtons(targetIdx);
       } else {
-        // 通常 / HARM 12F / OVERTONE / OCTAVE基準取得前
         const rawCents = 1200 * Math.log2(freq / targetHz);
         if (targetIdx !== lastTargetIdx) {
           smoothedCents = rawCents;
@@ -657,17 +733,16 @@ function loop(now) {
           tunedStrings[targetIdx] = true;
         }
 
-        // 倍音チェッカー時は2倍音のズレを計測
         if (mode === 'OVERTONE') {
           const h2Cents = detectSecondHarmonicCents(freq);
           if (h2Cents !== null) {
             smoothedInnerCents = smoothedInnerCents * 0.8 + h2Cents * 0.2;
             const hSign = smoothedInnerCents >= 0 ? '+' : '';
-            const status = Math.abs(smoothedInnerCents) > 6 ? '⚠ 弦劣化の兆候' : '倍音良好';
-            subMetricEl.textContent = `2倍音ズレ: ${hSign}${smoothedInnerCents.toFixed(1)}¢ (${status})`;
+            const st = Math.abs(smoothedInnerCents) > 6 ? dict.overtoneBad : dict.overtoneGood;
+            subMetricEl.textContent = dict.overtoneLine(hSign, smoothedInnerCents.toFixed(1), st);
           }
         } else if (mode === 'OCTAVE') {
-          subMetricEl.textContent = '12Fハーモニクスを弾いて下のボタンで固定';
+          subMetricEl.textContent = dict.octHint;
         } else {
           subMetricEl.textContent = '';
         }
@@ -684,7 +759,7 @@ function loop(now) {
         if (isInGoal) {
           centsEl.textContent = isFineMode ? `${smoothedCents >= 0 ? '+' : ''}${smoothedCents.toFixed(1)} ¢` : 'OK (±0¢)';
           freqEl.textContent = `${freq.toFixed(1)} Hz ${mode === 'HARM 12F' ? '[12F HARM]' : ''}`;
-          pegGuideEl.textContent = tunedStrings[targetIdx] ? '★ LOCKED / 完了' : '★ ピッタリ！';
+          pegGuideEl.textContent = tunedStrings[targetIdx] ? dict.goalLocked : dict.goalOk;
         } else {
           const sign = smoothedCents >= 0 ? '+' : '';
           centsEl.textContent = `${sign}${smoothedCents.toFixed(1)} ¢`;
@@ -692,9 +767,9 @@ function loop(now) {
 
           const dirSign = getPegDirectionSign(targetIdx);
           if (smoothedCents < 0) {
-            pegGuideEl.textContent = `${dirSign === 1 ? '↺' : '↻'} 低い（ペグを締める）`;
+            pegGuideEl.textContent = dict.lowGuide(dirSign === 1 ? '↺' : '↻');
           } else {
-            pegGuideEl.textContent = `${dirSign === 1 ? '↻' : '↺'} 高い（緩めて巻き上げ）`;
+            pegGuideEl.textContent = dict.highGuide(dirSign === 1 ? '↻' : '↺');
           }
         }
       }
@@ -717,6 +792,6 @@ function loop(now) {
 
 // 初期化
 renderStringsBar();
-updateStatusPill();
+applyLanguage();
 resizeCanvas();
 requestAnimationFrame(loop);

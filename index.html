@@ -10,17 +10,29 @@
 <body>
   <main class="tuner-shell">
     <!-- 上部コントロールパネル -->
+    <!-- 上部コントロールパネル -->
     <header class="control-bar">
-      <div class="control-row">
-        <select id="sel-tuning" class="ctrl-select" aria-label="チューニング選択"></select>
-        <button id="btn-offset" class="ctrl-btn" type="button">OFFSET: OFF</button>
-        <button id="btn-head" class="ctrl-btn" type="button">6-IN-LINE</button>
-      </div>
-      <div class="control-row">
-        <button id="btn-func" class="ctrl-btn is-active" type="button">FUNC: TUNE</button>
+      <!-- 常時表示：普段使う2つだけ -->
+      <div class="control-top">
         <button id="btn-mode" class="ctrl-btn is-active" type="button">ROUGH</button>
-        <button id="btn-check" class="ctrl-btn" type="button">CHECK: OFF</button>
-        <button id="btn-scale" class="ctrl-btn is-hidden" type="button">648mm</button>
+        <span id="status-pill" class="status-pill"></span>
+        <button id="btn-pro-toggle" class="ctrl-btn" type="button" aria-expanded="false">
+          ⚙ PRO ▾
+        </button>
+      </div>
+
+      <!-- アコーディオン：コア設定（初期は非表示） -->
+      <div id="pro-drawer" class="pro-drawer is-hidden">
+        <div class="control-row">
+          <select id="sel-tuning" class="ctrl-select" aria-label="チューニング選択"></select>
+          <button id="btn-offset" class="ctrl-btn" type="button">OFFSET: OFF</button>
+          <button id="btn-head" class="ctrl-btn" type="button">6-IN-LINE</button>
+        </div>
+        <div class="control-row">
+          <button id="btn-func" class="ctrl-btn is-active" type="button">FUNC: TUNE</button>
+          <button id="btn-check" class="ctrl-btn" type="button">CHECK: OFF</button>
+          <button id="btn-scale" class="ctrl-btn is-hidden" type="button">648mm</button>
+        </div>
       </div>
     </header>
 

@@ -47,6 +47,9 @@ const btnCheck = document.getElementById('btn-check');
 const btnScale = document.getElementById('btn-scale');
 const btnOctRef = document.getElementById('btn-oct-ref');
 const stringsBar = document.getElementById('strings-bar');
+const btnProToggle = document.getElementById('btn-pro-toggle');
+const proDrawer = document.getElementById('pro-drawer');
+const statusPill = document.getElementById('status-pill');
 
 const noteEl = document.getElementById('note-display');
 const centsEl = document.getElementById('cents-display');
@@ -189,6 +192,24 @@ function resetOctaveRef() {
   subMetricEl.textContent = '';
 }
 
+// 閉じている時に「今STD以外の何かがON」なら小さく表示して迷子防止
+function updateStatusPill() {
+  const tags = [];
+  if (currentTuningKey !== 'STD') tags.push(currentTuningKey);
+  if (offsetIdx !== 0) tags.push(OFFSETS[offsetIdx].key);
+  if (getFuncMode() !== 'TUNE') tags.push(getFuncMode());
+  statusPill.textContent = tags.join(' / ');
+}
+
+// アコーディオン開閉
+btnProToggle.addEventListener('click', () => {
+  const isOpen = !proDrawer.classList.toggle('is-hidden');
+  btnProToggle.textContent = isOpen ? '⚙ PRO ▴' : '⚙ PRO ▾';
+  btnProToggle.classList.toggle('is-active', isOpen);
+  btnProToggle.setAttribute('aria-expanded', String(isOpen));
+  resizeCanvas(); // 開閉でCanvasの高さが変わるので再計算
+});
+
 // コントロールイベント
 selTuning.addEventListener('change', () => {
   currentTuningKey = selTuning.value;
@@ -196,6 +217,7 @@ selTuning.addEventListener('change', () => {
   resetTracking();
   resetOctaveRef();
   renderStringsBar();
+  updateStatusPill();
 });
 
 btnOffset.addEventListener('click', () => {
@@ -204,6 +226,7 @@ btnOffset.addEventListener('click', () => {
   btnOffset.classList.toggle('is-active', offsetIdx !== 0);
   resetTracking();
   renderStringsBar();
+  updateStatusPill();
 });
 
 btnHead.addEventListener('click', () => {
@@ -227,6 +250,7 @@ btnFunc.addEventListener('click', () => {
   resetOctaveRef();
   subMetricEl.textContent = '';
   renderStringsBar();
+  updateStatusPill();
 });
 
 btnMode.addEventListener('click', () => {
@@ -693,5 +717,6 @@ function loop(now) {
 
 // 初期化
 renderStringsBar();
+updateStatusPill();
 resizeCanvas();
 requestAnimationFrame(loop);

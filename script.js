@@ -10,6 +10,7 @@ const STRINGS = [
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 // DOM要素
+const tunerShell = document.querySelector('.tuner-shell');
 const canvas = document.getElementById('strobe-canvas');
 const ctx = canvas.getContext('2d');
 const startBtn = document.getElementById('start-btn');
@@ -44,9 +45,10 @@ let isInGoal = false;
 let goalStartTime = 0;
 let isSignalActive = false;
 
-// ストロボ回転角度（ラジアン）
+// ストロボ回転角度・慣性スピード
 let outerAngle = 0;
 let innerAngle = 0;
+let currentVelocity = 0;
 let lastFrameTime = performance.now();
 
 // 6弦ボタン生成
@@ -128,7 +130,7 @@ function resetTracking() {
 // ヘッド形状と弦番号から「締める方向」の符号を返す（3+3の1〜3弦は反転）
 function getPegDirectionSign(stringIdx) {
   if (headType === '3+3' && stringIdx >= 3) {
-    return -1; // 3G, 2B, 1E は反対側ペグ
+    return -1;
   }
   return 1;
 }
@@ -213,7 +215,6 @@ function autoCorrelate(buffer, sampleRate) {
 
   if (maxpos <= 0 || maxpos >= size - 1) return -1;
 
-  // パラボラ補間（放物線の頂点から小数点以下の正確な周期を算出）
   const y1 = c[maxpos - 1];
   const y2 = c[maxpos];
   const y3 = c[maxpos + 1];
@@ -248,19 +249,31 @@ function drawStrobe(dt) {
 
   ctx.clearRect(0, 0, w, h);
 
-  // 回転速度の計算（合致時はピタッと静止）
-  if (isSignalActive && !isInGoal) {
-    const dirSign = lastTargetIdx !== null ? getPegDirectionSign(lastTargetIdx) : 1;
-    const speedFactor = isFineMode ? 0.14 : 0.09;
-    const clampedCents = Math.max(-50, Math.min(50, smoothedCents));
-    const velocity = clampedCents * speedFactor * dirSign;
+  // 回転速度の計算（メリハリ＋慣性ブレーキでスッと減速して止まる）
+  let targetVelocity = 0;
 
-    outerAngle += velocity * dt;
-    innerAngle += velocity * 1.8 * dt;
+  if (isSignalActive) {
+    const absCents = Math.abs(smoothedCents);
+    const stopZone = isFineMode ? 0.4 : 1.5;
+
+    if (absCents > stopZone) {
+      const dirSign = lastTargetIdx !== null ? getPegDirectionSign(lastTargetIdx) : 1;
+      const sign = smoothedCents >= 0 ? 1 : -1;
+      const norm = Math.min(1, absCents / 50);
+      const maxSpeed = isFineMode ? 12.0 : 9.0;
+      targetVelocity = sign * Math.pow(norm, 1.4) * maxSpeed * dirSign;
+    }
   }
 
-  const activeColor = isInGoal ? '#ff3b5c' : '#38bdf8';
-  const dimColor = isInGoal ? 'rgba(255, 59, 92, 0.25)' : 'rgba(56, 189, 248, 0.15)';
+  const smoothRate = isSignalActive ? 10 : 4;
+  currentVelocity += (targetVelocity - currentVelocity) * Math.min(1, dt * smoothRate);
+  if (Math.abs(currentVelocity) < 0.01) currentVelocity = 0;
+
+  outerAngle += currentVelocity * dt;
+  innerAngle += currentVelocity * 2.2 * dt;
+
+  const activeColor = isInGoal ? '#ff2a85' : '#38bdf8';
+  const dimColor = isInGoal ? 'rgba(255, 42, 133, 0.3)' : 'rgba(56, 189, 248, 0.16)';
 
   // 1. 外周：ガイドリング
   ctx.beginPath();
@@ -269,9 +282,9 @@ function drawStrobe(dt) {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // 2. 外周：回転ストロボセグメント（16分割）
+  // 2. 外周：極太・回転ストロボセグメント（16分割）
   const outerSegments = 16;
-  const outerR = baseR * 0.92;
+  const outerR = baseR * 0.90;
   const segArc = (Math.PI * 2) / outerSegments;
 
   ctx.save();
@@ -280,23 +293,23 @@ function drawStrobe(dt) {
 
   for (let i = 0; i < outerSegments; i++) {
     const start = i * segArc;
-    const end = start + segArc * 0.45;
+    const end = start + segArc * 0.48;
     ctx.beginPath();
     ctx.arc(0, 0, outerR, start, end);
     ctx.strokeStyle = isSignalActive ? activeColor : 'rgba(56, 189, 248, 0.22)';
-    ctx.lineWidth = Math.max(8, baseR * 0.085);
+    ctx.lineWidth = Math.max(14, baseR * 0.14);
     ctx.lineCap = 'butt';
     if (isSignalActive) {
       ctx.shadowColor = activeColor;
-      ctx.shadowBlur = isInGoal ? 20 : 12;
+      ctx.shadowBlur = isInGoal ? 28 : 14;
     }
     ctx.stroke();
   }
   ctx.restore();
 
-  // 3. 内周：高速ストロボリング（FINE時の微細検知用）
+  // 3. 内周：高速ストロボリング（微細なズレ検知用）
   const innerSegments = 24;
-  const innerR = baseR * 0.77;
+  const innerR = baseR * 0.72;
   const innerArc = (Math.PI * 2) / innerSegments;
 
   ctx.save();
@@ -305,29 +318,33 @@ function drawStrobe(dt) {
 
   for (let i = 0; i < innerSegments; i++) {
     const start = i * innerArc;
-    const end = start + innerArc * 0.35;
+    const end = start + innerArc * 0.38;
     ctx.beginPath();
     ctx.arc(0, 0, innerR, start, end);
     ctx.strokeStyle = isSignalActive
-      ? (isInGoal ? 'rgba(255, 59, 92, 0.85)' : 'rgba(37, 99, 235, 0.85)')
-      : 'rgba(56, 189, 248, 0.1)';
-    ctx.lineWidth = Math.max(3, baseR * 0.03);
+      ? (isInGoal ? 'rgba(255, 42, 133, 0.9)' : 'rgba(37, 99, 235, 0.9)')
+      : 'rgba(56, 189, 248, 0.12)';
+    ctx.lineWidth = Math.max(6, baseR * 0.055);
+    if (isSignalActive && isInGoal) {
+      ctx.shadowColor = '#ff2a85';
+      ctx.shadowBlur = 16;
+    }
     ctx.stroke();
   }
   ctx.restore();
 
-  // 4. 上部12時位置：ターゲット照準（赤の基準マーカー）
+  // 4. 上部12時位置：ターゲット照準（ネオンピンク）
   ctx.save();
   ctx.translate(cx, cy);
   ctx.beginPath();
-  ctx.moveTo(0, -baseR * 1.04);
-  ctx.lineTo(-7, -baseR * 1.12);
-  ctx.lineTo(7, -baseR * 1.12);
+  ctx.moveTo(0, -baseR * 1.03);
+  ctx.lineTo(-9, -baseR * 1.13);
+  ctx.lineTo(9, -baseR * 1.13);
   ctx.closePath();
-  ctx.fillStyle = isInGoal ? '#ff3b5c' : 'rgba(239, 68, 68, 0.55)';
+  ctx.fillStyle = isInGoal ? '#ff2a85' : 'rgba(255, 42, 133, 0.55)';
   if (isInGoal) {
-    ctx.shadowColor = '#ff3b5c';
-    ctx.shadowBlur = 16;
+    ctx.shadowColor = '#ff2a85';
+    ctx.shadowBlur = 20;
   }
   ctx.fill();
   ctx.restore();
@@ -342,7 +359,6 @@ function loop(now) {
     analyser.getFloatTimeDomainData(buf);
     const rawFreq = autoCorrelate(buf, audioCtx.sampleRate);
 
-    // ハーモニクス時は検出上限を800Hzまで拡張
     const minFreq = isHarmonicMode ? 110 : 55;
     const maxFreq = isHarmonicMode ? 800 : 450;
 
@@ -356,7 +372,6 @@ function loop(now) {
 
       const freq = getMedian(freqHistory);
 
-      // 対象の弦を決定
       let targetIdx = lockedIdx;
       if (targetIdx === null) {
         let minDiff = Infinity;
@@ -374,7 +389,6 @@ function loop(now) {
       const targetHz = isHarmonicMode ? target.freq * 2 : target.freq;
       const rawCents = 1200 * Math.log2(freq / targetHz);
 
-      // ダンピング（ROUGHはしっとり、FINEはダイレクト）
       const alpha = isFineMode ? 0.35 : 0.18;
       if (targetIdx !== lastTargetIdx) {
         smoothedCents = rawCents;
@@ -389,7 +403,6 @@ function loop(now) {
       const enterThreshold = isFineMode ? 1.0 : 5.0;
       const exitThreshold = isFineMode ? 1.8 : 8.0;
 
-      // 吸い付き（ヒステリシス）
       if (!isInGoal && absCents <= enterThreshold) {
         isInGoal = true;
         goalStartTime = now;
@@ -398,20 +411,17 @@ function loop(now) {
         goalStartTime = 0;
       }
 
-      // 0.5秒キープで完了チェック（✓）
       if (isInGoal && !tunedStrings[targetIdx] && now - goalStartTime >= 500) {
         tunedStrings[targetIdx] = true;
       }
 
       updateStringButtons(targetIdx);
 
-      // 中央ディスプレイ更新
       noteEl.textContent = target.name;
       noteEl.classList.toggle('is-goal', isInGoal);
       centsEl.classList.toggle('is-goal', isInGoal);
       pegGuideEl.classList.toggle('is-goal', isInGoal);
 
-      // 行き過ぎ警告（OVER）判定
       const isOver = !isInGoal && smoothedCents > enterThreshold;
       overBadgeEl.classList.toggle('is-visible', isOver);
 
@@ -444,6 +454,7 @@ function loop(now) {
     }
   }
 
+  tunerShell.classList.toggle('is-goal-bg', isSignalActive && isInGoal);
   drawStrobe(dt);
   requestAnimationFrame(loop);
 }

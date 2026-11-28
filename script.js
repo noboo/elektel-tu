@@ -12,12 +12,35 @@ const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 
 const LAMP_COUNT = 15;
 const CENTER_IDX = Math.floor(LAMP_COUNT / 2); // 7（ど真ん中）
 
+// チューニング感度の調整パラメータ
+const GOAL_ENTER_CENTS = 5;   // ① 合格に入る範囲（±5¢）
+const GOAL_EXIT_CENTS = 8;    // ① 合格から抜ける範囲（±8¢：吸い付き）
+const DAMPING_ALPHA = 0.2;    // ② メーターの重み（小さいほどしっとり動く）
+const GOAL_HOLD_MS = 500;     // ④ 完了チェックが付くまでのキープ時間（0.5秒）
+const SILENCE_HOLD_MS = 400;  // 無音ホールド時間（0.4秒）
+
 const metersEl = document.getElementById('meters');
 const statusEl = document.getElementById('tuner-status');
 const readoutEl = document.getElementById('tuner-readout');
 const startBtn = document.getElementById('tuner-start-btn');
 
 let lockedIdx = null; // null = 自動判定, 0〜5 = 手動ロック中
+const tunedStrings = new Array(STRINGS.length).fill(false); // ④ 各弦の完了フラグ
+
+// ラベル表示を更新（ロック・完了チェックをまとめて管理）
+function updateStringLabel(idx) {
+  const col = document.getElementById(`col-${idx}`);
+  const label = document.getElementById(`label-${idx}`);
+  const isLocked = idx === lockedIdx;
+  const isTuned = tunedStrings[idx];
+
+  col.classList.toggle('locked', isLocked);
+  col.classList.toggle('is-tuned', isTuned);
+
+  const lockIcon = isLocked ? '🔒' : '';
+  const checkIcon = isTuned ? '✓' : '';
+  label.textContent = `${lockIcon}${checkIcon}${STRINGS[idx].name}`;
+}
 
 // 6本の縦メーターを生成
 STRINGS.forEach((s, idx) => {
@@ -44,31 +67,18 @@ STRINGS.forEach((s, idx) => {
     col.appendChild(lamp);
   }
 
-  // 列をタップして手動ロック / 解除
   col.addEventListener('click', () => toggleLock(idx));
-
   metersEl.appendChild(col);
 });
 
 function toggleLock(idx) {
-  if (lockedIdx === idx) {
-    lockedIdx = null; // 同じ弦をタップしたら解除
-  } else {
-    lockedIdx = idx;
-  }
+  lockedIdx = lockedIdx === idx ? null : idx;
 
-  freqHistory.length = 0;
+  resetSmoothingState();
   resetLamps();
 
   metersEl.classList.toggle('has-lock', lockedIdx !== null);
-
-  STRINGS.forEach((s, i) => {
-    const col = document.getElementById(`col-${i}`);
-    const label = document.getElementById(`label-${i}`);
-    const isLocked = i === lockedIdx;
-    col.classList.toggle('locked', isLocked);
-    label.textContent = isLocked ? `🔒${s.name}` : s.name;
-  });
+  STRINGS.forEach((_, i) => updateStringLabel(i));
 
   if (lockedIdx !== null) {
     const target = STRINGS[lockedIdx];
@@ -84,16 +94,26 @@ let audioCtx;
 let analyser;
 let buf;
 
-// ブレ防止用の履歴とホールド管理
+// 平滑化・吸い付き・キープ判定用の状態変数
 const freqHistory = [];
 const HISTORY_SIZE = 5;
 let lastValidTime = 0;
-const HOLD_MS = 400; // 音が途切れても0.4秒は表示をキープ
+let lastTargetIdx = null;
+let smoothedCents = null;
+let isInGoal = false;
+let goalStartTime = 0;
+
+function resetSmoothingState() {
+  freqHistory.length = 0;
+  lastTargetIdx = null;
+  smoothedCents = null;
+  isInGoal = false;
+  goalStartTime = 0;
+}
 
 async function startTuner() {
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    // ブラウザの通話用ノイズ除去・自動音量調整をすべてOFFにする
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
@@ -120,7 +140,6 @@ async function startTuner() {
 
 startBtn.addEventListener('click', startTuner);
 
-// 周波数から最も近い音名（例: "A2"）を返す
 function freqToNote(freq) {
   const midi = Math.round(12 * Math.log2(freq / 440) + 69);
   const noteIdx = ((midi % 12) + 12) % 12;
@@ -128,14 +147,11 @@ function freqToNote(freq) {
   return `${NOTE_NAMES[noteIdx]}${octave}`;
 }
 
-// 配列の中央値（メディアン）を取得して一瞬の飛びを無視する
 function getMedian(arr) {
   const sorted = [...arr].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted[mid];
+  return sorted[Math.floor(sorted.length / 2)];
 }
 
-// 自己相関法によるピッチ検出
 function autoCorrelate(buffer, sampleRate) {
   let rms = 0;
   for (let i = 0; i < buffer.length; i++) {
@@ -216,7 +232,7 @@ function updatePitch() {
     const freq = getMedian(freqHistory);
     resetLamps();
 
-    // 手動ロック中ならその弦を使用、未ロックなら一番近い弦を自動判定
+    // 対象の弦を決定（ロック中 or 自動判定）
     let targetIdx = lockedIdx;
     if (targetIdx === null) {
       let minDiff = Infinity;
@@ -230,24 +246,55 @@ function updatePitch() {
     }
 
     const target = STRINGS[targetIdx];
-    const cents = 1200 * Math.log2(freq / target.freq);
-    const absCents = Math.abs(cents);
-    const currentNote = freqToNote(freq);
+    const rawCents = 1200 * Math.log2(freq / target.freq);
+
+    // 弦が切り替わったら平滑化・吸い付き状態をリセット
+    if (targetIdx !== lastTargetIdx) {
+      smoothedCents = rawCents;
+      isInGoal = false;
+      goalStartTime = 0;
+      lastTargetIdx = targetIdx;
+    } else {
+      // ② 重み（ダンピング）をかけて滑らかに追従
+      smoothedCents = smoothedCents * (1 - DAMPING_ALPHA) + rawCents * DAMPING_ALPHA;
+    }
+
+    const absCents = Math.abs(smoothedCents);
+
+    // ① 吸い付き（ヒステリシス）判定
+    if (!isInGoal && absCents <= GOAL_ENTER_CENTS) {
+      isInGoal = true;
+      goalStartTime = now;
+    } else if (isInGoal && absCents > GOAL_EXIT_CENTS) {
+      isInGoal = false;
+      goalStartTime = 0;
+    }
+
+    // ④ 0.5秒キープで完了チェック（✓）を付与
+    if (isInGoal && !tunedStrings[targetIdx] && now - goalStartTime >= GOAL_HOLD_MS) {
+      tunedStrings[targetIdx] = true;
+      updateStringLabel(targetIdx);
+    }
 
     document.getElementById(`col-${targetIdx}`).classList.add('active');
 
-    const sign = cents >= 0 ? '+' : '';
     const lockPrefix = lockedIdx !== null ? '🔒 ' : '';
-    readoutEl.textContent = `現在: ${currentNote} / ${freq.toFixed(1)}Hz (${sign}${Math.round(cents)}¢)  ｜  目標: ${target.name} / ${target.freq.toFixed(1)}Hz`;
 
-    if (absCents <= 3) {
-      statusEl.textContent = `${lockPrefix}★ ${target.name} ピッタリ！`;
+    if (isInGoal) {
+      // ③ 合格中は細かい数字の揺れを隠してスッキリ表示
+      const doneText = tunedStrings[targetIdx] ? '完了！' : 'ピッタリ！';
+      statusEl.textContent = `${lockPrefix}★ ${target.name} ${doneText}`;
       statusEl.classList.add('is-goal');
+      readoutEl.textContent = `現在: ${target.name} / OK (±0¢)  ｜  目標: ${target.name} / ${target.freq.toFixed(1)}Hz`;
       document.getElementById(`lamp-${targetIdx}-${CENTER_IDX}`).classList.add('on-goal');
     } else {
+      const currentNote = freqToNote(freq);
+      const sign = smoothedCents >= 0 ? '+' : '';
+      readoutEl.textContent = `現在: ${currentNote} / ${freq.toFixed(1)}Hz (${sign}${Math.round(smoothedCents)}¢)  ｜  目標: ${target.name} / ${target.freq.toFixed(1)}Hz`;
+
       const steps = Math.min(CENTER_IDX, Math.max(1, Math.round((absCents / 50) * CENTER_IDX)));
 
-      if (cents < 0) {
+      if (smoothedCents < 0) {
         statusEl.textContent = `${lockPrefix}${target.name} : 低い（ペグを締める ↑）`;
         for (let i = CENTER_IDX - 1; i >= CENTER_IDX - steps; i--) {
           const lamp = document.getElementById(`lamp-${targetIdx}-${i}`);
@@ -261,8 +308,8 @@ function updatePitch() {
         }
       }
     }
-  } else if (now - lastValidTime > HOLD_MS) {
-    freqHistory.length = 0;
+  } else if (now - lastValidTime > SILENCE_HOLD_MS) {
+    resetSmoothingState();
     resetLamps();
   }
 

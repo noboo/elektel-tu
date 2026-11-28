@@ -1,16 +1,25 @@
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-// 日英辞書（デフォルトは英語、日本語環境のみ自動で日本語）
 const I18N = {
   ja: {
     langBtn: 'EN',
     geekClosed: '⚙ コア設定 ▾',
     geekOpen: '⚙ コア設定 ▴',
-    modeRough: 'ざっくり',
-    modeFine: '繊細 (0.1¢)',
-    funcPrefix: 'モード: ',
-    funcNames: { TUNE: '通常', 'HARM 12F': '12F倍音', OVERTONE: '弦劣化', OCTAVE: 'オクターブ' },
-    offsetPrefix: '補正: ',
+    modeRough: 'STD',
+    modeFine: '精密 (0.1¢)',
+    funcOptions: [
+      { value: 'TUNE', label: 'モード: 通常' },
+      { value: 'HARM 12F', label: 'モード: 12F倍音' },
+      { value: 'OVERTONE', label: 'モード: 弦劣化' },
+      { value: 'OCTAVE', label: 'モード: オクターブ' }
+    ],
+    funcShort: { TUNE: '通常', 'HARM 12F': '12F倍音', OVERTONE: '弦劣化', OCTAVE: 'オクターブ' },
+    offsetOptions: [
+      { value: 'OFF', label: '補正: OFF' },
+      { value: 'GTR', label: '補正: GTR (万能)' },
+      { value: 'EVH', label: '補正: EVH (2弦下げ)' },
+      { value: 'JT',  label: '補正: JT (アコギ)' }
+    ],
     headInline: '6連ペグ',
     head33: '3+3ペグ',
     checkOn: '完了✓: ON',
@@ -18,17 +27,18 @@ const I18N = {
     overBadge: 'OVER ⚠ 緩めて巻き上げ',
     pluckPrompt: '弦を弾いてください',
     micError: 'マイクへのアクセスを許可してください',
-    octSetBtn: '12F HARM を基準にセット',
-    octLockBtn: (hz) => `基準LOCK: ${hz}Hz (タップで解除)`,
-    octNeedHarm: '12Fハーモニクスを鳴らしながら押してください',
-    octHint: '12Fハーモニクスを弾いて下のボタンで固定',
+    octSetBtn: '① 12Fハーモニクスを記憶',
+    octLockBtn: (hz) => `記憶中: ${hz}Hz（タップでリセット）`,
+    octNeedHarm: '① 12Fハーモニクスを鳴らしながら押してください',
+    octStep1Hint: '① 12Fハーモニクスを鳴らして下のボタンを押す',
+    octStep2Hint: '② 12Fを押さえて弾く（サドル移動量を表示）',
     octPerfect: '★ オクターブ完璧 (±0.0mm)',
     octDone: 'サドル調整完了',
     octBack: (mm) => `サドルを後ろへ +${mm} mm`,
     octBackGuide: '12F実音が高い → 弦を長くする',
     octFwd: (mm) => `サドルを前へ ${mm} mm`,
     octFwdGuide: '12F実音が低い → 弦を短くする',
-    octFreqLine: (f, r) => `12F実音 ${f}Hz / 基準 ${r}Hz`,
+    octFreqLine: (f, r) => `12F実音 ${f}Hz / 記憶 ${r}Hz`,
     overtoneBad: '⚠ 弦劣化の兆候',
     overtoneGood: '倍音良好',
     overtoneLine: (s, c, st) => `2倍音ズレ: ${s}${c}¢ (${st})`,
@@ -41,11 +51,21 @@ const I18N = {
     langBtn: 'JP',
     geekClosed: '⚙ GEEK ▾',
     geekOpen: '⚙ GEEK ▴',
-    modeRough: 'ROUGH',
+    modeRough: 'STD',
     modeFine: 'FINE (0.1¢)',
-    funcPrefix: 'FUNC: ',
-    funcNames: { TUNE: 'TUNE', 'HARM 12F': 'HARM 12F', OVERTONE: 'OVERTONE', OCTAVE: 'OCTAVE' },
-    offsetPrefix: 'OFFSET: ',
+    funcOptions: [
+      { value: 'TUNE', label: 'MODE: TUNE' },
+      { value: 'HARM 12F', label: 'MODE: HARM 12F' },
+      { value: 'OVERTONE', label: 'MODE: OVERTONE' },
+      { value: 'OCTAVE', label: 'MODE: OCTAVE' }
+    ],
+    funcShort: { TUNE: 'TUNE', 'HARM 12F': 'HARM 12F', OVERTONE: 'OVERTONE', OCTAVE: 'OCTAVE' },
+    offsetOptions: [
+      { value: 'OFF', label: 'OFFSET: OFF' },
+      { value: 'GTR', label: 'OFFSET: GTR' },
+      { value: 'EVH', label: 'OFFSET: EVH' },
+      { value: 'JT',  label: 'OFFSET: JT' }
+    ],
     headInline: '6-IN-LINE',
     head33: '3+3 HEAD',
     checkOn: 'CHECK: ON',
@@ -53,10 +73,11 @@ const I18N = {
     overBadge: 'OVER ⚠ LOOSEN & TUNE UP',
     pluckPrompt: 'Pluck a string',
     micError: 'Please allow microphone access',
-    octSetBtn: 'LOCK 12F HARM AS REF',
-    octLockBtn: (hz) => `REF LOCKED: ${hz}Hz (Tap to reset)`,
-    octNeedHarm: 'Play 12F harmonic while tapping',
-    octHint: 'Play 12F harmonic & tap button below',
+    octSetBtn: '① MEMORIZE 12F HARMONIC',
+    octLockBtn: (hz) => `MEMORIZED: ${hz}Hz (Tap to reset)`,
+    octNeedHarm: '① Play 12F harmonic while tapping',
+    octStep1Hint: '① Play 12F harmonic & tap button below',
+    octStep2Hint: '② Fret 12th fret to see saddle offset',
     octPerfect: '★ INTONATION PERFECT (±0.0mm)',
     octDone: 'Saddle aligned',
     octBack: (mm) => `MOVE SADDLE BACK +${mm} mm`,
@@ -94,15 +115,18 @@ const TUNINGS = {
   NAME:      { label: 'NAME (Goo Goo Dolls)', notes: ['D2', 'A2', 'E3', 'A3', 'E4', 'E4'] }
 };
 
-const OFFSETS = [
-  { key: 'OFF', cents: [0, 0, 0, 0, 0, 0] },
-  { key: 'GTR', cents: [-2.3, -1.8, -1.0, -1.0, -1.0, -2.3] },
-  { key: 'EVH', cents: [0, 0, 0, 0, -12.0, 0] },
-  { key: 'JT',  cents: [-3.0, -6.0, -8.0, -4.0, -6.0, -3.0] }
-];
+const OFFSETS = {
+  OFF: [0, 0, 0, 0, 0, 0],
+  GTR: [-2.3, -1.8, -1.0, -1.0, -1.0, -2.3],
+  EVH: [0, 0, 0, 0, -12.0, 0],
+  JT:  [-3.0, -6.0, -8.0, -4.0, -6.0, -3.0]
+};
 
-const FUNC_MODES = ['TUNE', 'HARM 12F', 'OVERTONE', 'OCTAVE'];
-const SCALES_MM = [648, 628, 635];
+const SCALES = [
+  { mm: 648, label: '648mm (ST)' },
+  { mm: 628, label: '628mm (LP)' },
+  { mm: 635, label: '635mm (PRS)' }
+];
 
 // DOM要素
 const tunerShell = document.querySelector('.tuner-shell');
@@ -110,9 +134,9 @@ const canvas = document.getElementById('strobe-canvas');
 const ctx = canvas.getContext('2d');
 const startBtn = document.getElementById('start-btn');
 const selTuning = document.getElementById('sel-tuning');
-const btnOffset = document.getElementById('btn-offset');
+const selFunc = document.getElementById('sel-func');
+const selOffset = document.getElementById('sel-offset');
 const btnHead = document.getElementById('btn-head');
-const btnFunc = document.getElementById('btn-func');
 const btnMode = document.getElementById('btn-mode');
 const btnCheck = document.getElementById('btn-check');
 const btnScale = document.getElementById('btn-scale');
@@ -133,8 +157,8 @@ const overBadgeEl = document.getElementById('over-badge');
 // 設定ステート（日本語ブラウザのみ ja、それ以外はすべて en）
 let lang = (navigator.language || '').toLowerCase().startsWith('ja') ? 'ja' : 'en';
 let currentTuningKey = 'STD';
-let offsetIdx = 0;
-let funcIdx = 0;
+let currentOffsetKey = 'OFF';
+let currentFuncMode = 'TUNE';
 let scaleIdx = 0;
 let isFineMode = false;
 let headType = '6-IN-LINE';
@@ -169,8 +193,15 @@ function t() {
   return I18N[lang];
 }
 
-function getFuncMode() {
-  return FUNC_MODES[funcIdx];
+function populateSelect(selectEl, options, currentVal) {
+  selectEl.innerHTML = '';
+  options.forEach((o) => {
+    const opt = document.createElement('option');
+    opt.value = o.value;
+    opt.textContent = o.label;
+    if (o.value === currentVal) opt.selected = true;
+    selectEl.appendChild(opt);
+  });
 }
 
 function applyLanguage() {
@@ -182,9 +213,9 @@ function applyLanguage() {
   btnProToggle.textContent = isOpen ? dict.geekOpen : dict.geekClosed;
 
   btnMode.textContent = isFineMode ? dict.modeFine : dict.modeRough;
-  const mode = getFuncMode();
-  btnFunc.textContent = `${dict.funcPrefix}${dict.funcNames[mode]}`;
-  btnOffset.textContent = `${dict.offsetPrefix}${OFFSETS[offsetIdx].key}`;
+  populateSelect(selFunc, dict.funcOptions, currentFuncMode);
+  populateSelect(selOffset, dict.offsetOptions, currentOffsetKey);
+
   btnHead.textContent = headType === '6-IN-LINE' ? dict.headInline : dict.head33;
   btnCheck.textContent = isCheckEnabled ? dict.checkOn : dict.checkOff;
   overBadgeEl.textContent = dict.overBadge;
@@ -196,14 +227,18 @@ function applyLanguage() {
   }
 
   if (!isSignalActive) {
-    pegGuideEl.textContent = dict.pluckPrompt;
+    if (currentFuncMode === 'OCTAVE') {
+      subMetricEl.textContent = octRefFreq !== null ? dict.octStep2Hint : dict.octStep1Hint;
+    } else {
+      pegGuideEl.textContent = dict.pluckPrompt;
+    }
   }
   updateStatusPill();
 }
 
 function getCurrentStrings() {
   const notes = TUNINGS[currentTuningKey].notes;
-  const offCents = OFFSETS[offsetIdx].cents;
+  const offCents = OFFSETS[currentOffsetKey];
   return notes.map((noteStr, i) => {
     const baseFreq = noteToFreq(noteStr);
     const offset = offCents[i];
@@ -222,8 +257,7 @@ Object.entries(TUNINGS).forEach(([key, val]) => {
 
 function renderStringsBar() {
   const strings = getCurrentStrings();
-  const mode = getFuncMode();
-  const isOctaveOrHarm = mode === 'HARM 12F' || mode === 'OCTAVE';
+  const isOctaveOrHarm = currentFuncMode === 'HARM 12F' || currentFuncMode === 'OCTAVE';
 
   stringsBar.innerHTML = '';
   strings.forEach((s, idx) => {
@@ -285,14 +319,14 @@ function resetOctaveRef() {
   octRefFreq = null;
   btnOctRef.textContent = t().octSetBtn;
   btnOctRef.classList.remove('is-locked');
-  subMetricEl.textContent = '';
+  subMetricEl.textContent = currentFuncMode === 'OCTAVE' ? t().octStep1Hint : '';
 }
 
 function updateStatusPill() {
   const tags = [];
   if (currentTuningKey !== 'STD') tags.push(currentTuningKey);
-  if (offsetIdx !== 0) tags.push(OFFSETS[offsetIdx].key);
-  if (getFuncMode() !== 'TUNE') tags.push(t().funcNames[getFuncMode()]);
+  if (currentOffsetKey !== 'OFF') tags.push(currentOffsetKey);
+  if (currentFuncMode !== 'TUNE') tags.push(t().funcShort[currentFuncMode]);
   statusPill.textContent = tags.join(' / ');
 }
 
@@ -318,34 +352,29 @@ selTuning.addEventListener('change', () => {
   updateStatusPill();
 });
 
-btnOffset.addEventListener('click', () => {
-  offsetIdx = (offsetIdx + 1) % OFFSETS.length;
-  btnOffset.classList.toggle('is-active', offsetIdx !== 0);
+selOffset.addEventListener('change', () => {
+  currentOffsetKey = selOffset.value;
   resetTracking();
   renderStringsBar();
-  applyLanguage();
+  updateStatusPill();
 });
 
-btnHead.addEventListener('click', () => {
-  headType = headType === '6-IN-LINE' ? '3+3' : '6-IN-LINE';
-  btnHead.classList.toggle('is-active', headType === '3+3');
-  applyLanguage();
-});
-
-btnFunc.addEventListener('click', () => {
-  funcIdx = (funcIdx + 1) % FUNC_MODES.length;
-  const mode = getFuncMode();
-  btnFunc.classList.toggle('is-fine', mode === 'OCTAVE' || mode === 'OVERTONE');
-  btnFunc.classList.toggle('is-active', mode === 'TUNE' || mode === 'HARM 12F');
-
-  const isOct = mode === 'OCTAVE';
+selFunc.addEventListener('change', () => {
+  currentFuncMode = selFunc.value;
+  const isOct = currentFuncMode === 'OCTAVE';
   btnScale.classList.toggle('is-hidden', !isOct);
   btnOctRef.classList.toggle('is-hidden', !isOct);
 
   resetTracking();
   resetOctaveRef();
-  subMetricEl.textContent = '';
+  if (!isOct) subMetricEl.textContent = '';
   renderStringsBar();
+  updateStatusPill();
+});
+
+btnHead.addEventListener('click', () => {
+  headType = headType === '6-IN-LINE' ? '3+3' : '6-IN-LINE';
+  btnHead.classList.toggle('is-active', headType === '3+3');
   applyLanguage();
 });
 
@@ -368,8 +397,8 @@ btnCheck.addEventListener('click', () => {
 });
 
 btnScale.addEventListener('click', () => {
-  scaleIdx = (scaleIdx + 1) % SCALES_MM.length;
-  btnScale.textContent = `${SCALES_MM[scaleIdx]}mm`;
+  scaleIdx = (scaleIdx + 1) % SCALES.length;
+  btnScale.textContent = SCALES[scaleIdx].label;
 });
 
 btnOctRef.addEventListener('click', () => {
@@ -381,6 +410,7 @@ btnOctRef.addEventListener('click', () => {
     octRefFreq = latestDetectedFreq;
     btnOctRef.textContent = t().octLockBtn(octRefFreq.toFixed(1));
     btnOctRef.classList.add('is-locked');
+    subMetricEl.textContent = t().octStep2Hint;
   } else {
     pegGuideEl.textContent = t().octNeedHarm;
   }
@@ -513,9 +543,8 @@ function drawStrobe(dt) {
 
   ctx.clearRect(0, 0, w, h);
 
-  const mode = getFuncMode();
+  const mode = currentFuncMode;
   const stopZone = isFineMode ? 0.4 : 1.5;
-  // 最高回転スピード（FINE : ROUGH）
   const maxSpeed = isFineMode ? 2.2 : 1.6;
   const dirSign = lastTargetIdx !== null ? getPegDirectionSign(lastTargetIdx) : 1;
 
@@ -643,7 +672,7 @@ function loop(now) {
   if (analyser && timeBuf) {
     analyser.getFloatTimeDomainData(timeBuf);
     const rawFreq = autoCorrelate(timeBuf, audioCtx.sampleRate);
-    const mode = getFuncMode();
+    const mode = currentFuncMode;
     const isHighRange = mode === 'HARM 12F' || mode === 'OCTAVE';
     const dict = t();
 
@@ -684,7 +713,7 @@ function loop(now) {
         const enterTh = isFineMode ? 1.0 : 2.5;
         isInGoal = absOct <= enterTh;
 
-        const mm = calcSaddleOffsetMm(SCALES_MM[scaleIdx], smoothedInnerCents);
+        const mm = calcSaddleOffsetMm(SCALES[scaleIdx].mm, smoothedInnerCents);
         noteEl.textContent = target.name;
         noteEl.classList.toggle('is-goal', isInGoal);
         centsEl.classList.toggle('is-goal', isInGoal);
@@ -742,7 +771,7 @@ function loop(now) {
             subMetricEl.textContent = dict.overtoneLine(hSign, smoothedInnerCents.toFixed(1), st);
           }
         } else if (mode === 'OCTAVE') {
-          subMetricEl.textContent = dict.octHint;
+          subMetricEl.textContent = dict.octStep1Hint;
         } else {
           subMetricEl.textContent = '';
         }
@@ -781,6 +810,9 @@ function loop(now) {
       noteEl.classList.remove('is-goal');
       centsEl.classList.remove('is-goal');
       pegGuideEl.classList.remove('is-goal');
+      if (mode === 'OCTAVE') {
+        subMetricEl.textContent = octRefFreq !== null ? dict.octStep2Hint : dict.octStep1Hint;
+      }
       updateStringButtons(null);
     }
   }

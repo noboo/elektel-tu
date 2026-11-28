@@ -17,6 +17,7 @@ const startBtn = document.getElementById('start-btn');
 const btnMode = document.getElementById('btn-mode');
 const btnHarm = document.getElementById('btn-harm');
 const btnHead = document.getElementById('btn-head');
+const btnCheck = document.getElementById('btn-check');
 const stringsBar = document.getElementById('strings-bar');
 
 const noteEl = document.getElementById('note-display');
@@ -30,6 +31,7 @@ let isFineMode = false;       // false = ROUGH, true = FINE (0.1¢)
 let isHarmonicMode = false;   // true = 12Fハーモニクス（目標周波数2倍）
 let headType = '6-IN-LINE';   // '6-IN-LINE' | '3+3'
 let lockedIdx = null;         // null = 自動, 0〜5 = 手動ロック
+let isCheckEnabled = false;   // デフォルトOFF（ネック反り対策）
 const tunedStrings = new Array(STRINGS.length).fill(false);
 
 // オーディオ・解析ステート
@@ -118,6 +120,16 @@ btnHead.addEventListener('click', () => {
   headType = headType === '6-IN-LINE' ? '3+3' : '6-IN-LINE';
   btnHead.textContent = `HEAD: ${headType}`;
   btnHead.classList.toggle('is-active', headType === '3+3');
+});
+
+btnCheck.addEventListener('click', () => {
+  isCheckEnabled = !isCheckEnabled;
+  btnCheck.textContent = isCheckEnabled ? 'CHECK: ON' : 'CHECK: OFF';
+  btnCheck.classList.toggle('is-active', isCheckEnabled);
+  if (!isCheckEnabled) {
+    tunedStrings.fill(false); // OFFにしたらチェックをリセット
+    updateStringButtons(lastTargetIdx);
+  }
 });
 
 function resetTracking() {
@@ -249,7 +261,7 @@ function drawStrobe(dt) {
 
   ctx.clearRect(0, 0, w, h);
 
-  // 回転速度の計算（メリハリ＋慣性ブレーキでスッと減速して止まる）
+  // 回転速度の計算（2.2乗カーブ＋最高速ダウン＋慣性ブレーキ）
   let targetVelocity = 0;
 
   if (isSignalActive) {
@@ -260,8 +272,9 @@ function drawStrobe(dt) {
       const dirSign = lastTargetIdx !== null ? getPegDirectionSign(lastTargetIdx) : 1;
       const sign = smoothedCents >= 0 ? 1 : -1;
       const norm = Math.min(1, absCents / 50);
-      const maxSpeed = isFineMode ? 12.0 : 9.0;
-      targetVelocity = sign * Math.pow(norm, 1.4) * maxSpeed * dirSign;
+      // 大きくズレている時は速く、近づくほどペグを回す感覚に近い超スローへ
+      const maxSpeed = isFineMode ? 6.5 : 5.0;
+      targetVelocity = sign * Math.pow(norm, 2.2) * maxSpeed * dirSign;
     }
   }
 
@@ -411,7 +424,7 @@ function loop(now) {
         goalStartTime = 0;
       }
 
-      if (isInGoal && !tunedStrings[targetIdx] && now - goalStartTime >= 500) {
+      if (isCheckEnabled && isInGoal && !tunedStrings[targetIdx] && now - goalStartTime >= 500) {
         tunedStrings[targetIdx] = true;
       }
 

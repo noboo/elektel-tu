@@ -273,7 +273,7 @@ function drawStrobe(dt) {
       const sign = smoothedCents >= 0 ? 1 : -1;
       const norm = Math.min(1, absCents / 50);
       // 大きくズレている時は速く、近づくほどペグを回す感覚に近い超スローへ
-      const maxSpeed = isFineMode ? 2.4 : 1.8;
+      const maxSpeed = isFineMode ? 1.8 : 1.3;
       targetVelocity = sign * norm * maxSpeed * dirSign;
     }
   }

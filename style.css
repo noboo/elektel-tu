@@ -69,6 +69,31 @@ body {
   z-index: 5;
 }
 
+.control-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.status-pill {
+  font-size: clamp(0.62rem, 2vw, 0.75rem);
+  font-weight: 700;
+  color: var(--pink-bright);
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pro-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-dim);
+}
+
 .control-row {
   display: flex;
   flex-wrap: wrap;

@@ -22,20 +22,26 @@
         </div>
       </div>
 
-      <!-- Accordion: 3-Row Layout -->
+      <!-- Accordion: 3-Row Tech Menu -->
       <div id="pro-drawer" class="pro-drawer is-hidden">
-        <!-- 1段目：6連ペグ / 完了✓ -->
+        <!-- Row 1: Headstock & Checkmark -->
         <div class="control-row">
           <button id="btn-head" class="ctrl-btn" type="button">6-IN-LINE</button>
           <button id="btn-check" class="ctrl-btn" type="button">CHECK: OFF</button>
         </div>
-        <!-- 2段目：補正 / モード / (オクターブ時のみ右隣に赤でスケール出現) -->
+
+        <!-- Row 2: Offset, Mode & Scale (Scale appears only in OCTAVE mode) -->
         <div class="control-row">
           <select id="sel-offset" class="ctrl-select ctrl-select-sm" aria-label="Offset"></select>
           <select id="sel-func" class="ctrl-select ctrl-select-sm" aria-label="Mode"></select>
-          <button id="btn-scale" class="ctrl-btn is-scale-red is-hidden" type="button">648mm (ST)</button>
+          <select id="sel-scale" class="ctrl-select ctrl-select-sm is-changed is-hidden" aria-label="Scale">
+            <option value="648">648mm (ST)</option>
+            <option value="628">628mm (LP)</option>
+            <option value="635">635mm (PRS)</option>
+          </select>
         </div>
-        <!-- 3段目：変則チューニング -->
+
+        <!-- Row 3: Alternate Tunings -->
         <div class="control-row">
           <select id="sel-tuning" class="ctrl-select" aria-label="Tuning"></select>
         </div>
@@ -57,12 +63,10 @@
         <div id="peg-guide" class="peg-guide">Pluck a string</div>
       </div>
 
-      <!-- Octave Intonation Action Button -->
       <button id="btn-oct-ref" class="oct-action-btn is-hidden" type="button">
         ① MEMORIZE 12F HARMONIC
       </button>
 
-      <!-- Mic Start Button -->
       <button id="start-btn" class="start-btn" type="button">
         MIC START
       </button>

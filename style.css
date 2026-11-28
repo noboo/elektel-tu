@@ -191,6 +191,28 @@ body {
   opacity: 1;
 }
 
+/* 手動ロック機能用のスタイル */
+.string-col {
+  cursor: pointer;
+  padding: 4px 2px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  transition: opacity 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.string-col.locked {
+  border-color: var(--color-offset);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.string-col.locked .string-label {
+  color: var(--color-offset);
+}
+
+.meters-container.has-lock .string-col:not(.locked) {
+  opacity: 0.35;
+}
+
 /* スマホ横向き（高さが狭い画面）の最適化 */
 @media (orientation: landscape) and (max-height: 500px) {
   .tuner-header {

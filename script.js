@@ -7,17 +7,26 @@ const STRINGS = [
   { name: '1E', freq: 329.63 }
 ];
 
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
 const LAMP_COUNT = 15;
+const CENTER_IDX = Math.floor(LAMP_COUNT / 2); // 7（ど真ん中）
 
 const metersEl = document.getElementById('meters');
 const statusEl = document.getElementById('tuner-status');
+const readoutEl = document.getElementById('tuner-readout');
 const startBtn = document.getElementById('tuner-start-btn');
 
-// 6本の縦メーターを生成
+// 6本の縦メーターを生成（column-reverseのため、先に入れた要素が下に配置される）
 STRINGS.forEach((s, idx) => {
   const col = document.createElement('div');
   col.className = 'string-col';
   col.id = `col-${idx}`;
+
+  const freqLabel = document.createElement('div');
+  freqLabel.className = 'string-freq';
+  freqLabel.textContent = `${s.freq.toFixed(1)}Hz`;
+  col.appendChild(freqLabel);
 
   const label = document.createElement('div');
   label.className = 'string-label';
@@ -26,7 +35,7 @@ STRINGS.forEach((s, idx) => {
 
   for (let i = 0; i < LAMP_COUNT; i++) {
     const lamp = document.createElement('div');
-    lamp.className = 'lamp';
+    lamp.className = i === CENTER_IDX ? 'lamp is-center' : 'lamp';
     lamp.id = `lamp-${idx}-${i}`;
     col.appendChild(lamp);
   }
@@ -58,6 +67,14 @@ async function startTuner() {
 }
 
 startBtn.addEventListener('click', startTuner);
+
+// 周波数から最も近い音名（例: "A2"）を返す
+function freqToNote(freq) {
+  const midi = Math.round(12 * Math.log2(freq / 440) + 69);
+  const noteIdx = ((midi % 12) + 12) % 12;
+  const octave = Math.floor(midi / 12) - 1;
+  return `${NOTE_NAMES[noteIdx]}${octave}`;
+}
 
 // 自己相関法によるピッチ検出
 function autoCorrelate(buffer, sampleRate) {
@@ -112,12 +129,14 @@ function updatePitch() {
   analyser.getFloatTimeDomainData(buf);
   const freq = autoCorrelate(buf, audioCtx.sampleRate);
 
-  document.querySelectorAll('.lamp').forEach((l) => {
-    l.className = 'lamp';
-  });
-  document.querySelectorAll('.string-col').forEach((c) => {
-    c.classList.remove('active');
-  });
+  // 全ランプをリセット（中央ガイドは残す）
+  for (let s = 0; s < STRINGS.length; s++) {
+    document.getElementById(`col-${s}`).classList.remove('active');
+    for (let i = 0; i < LAMP_COUNT; i++) {
+      const lamp = document.getElementById(`lamp-${s}-${i}`);
+      lamp.className = i === CENTER_IDX ? 'lamp is-center' : 'lamp';
+    }
+  }
   statusEl.classList.remove('is-goal');
 
   if (freq > 60 && freq < 400) {
@@ -135,25 +154,34 @@ function updatePitch() {
     const target = STRINGS[closestIdx];
     const cents = 1200 * Math.log2(freq / target.freq);
     const absCents = Math.abs(cents);
-    const score = Math.max(0, Math.round(LAMP_COUNT * (1 - absCents / 40)));
+    const currentNote = freqToNote(freq);
 
     document.getElementById(`col-${closestIdx}`).classList.add('active');
 
-    if (absCents <= 3) {
-      statusEl.textContent = `★ ${target.name} 合格！（ピッタリ）`;
-      statusEl.classList.add('is-goal');
-    } else if (cents < 0) {
-      statusEl.textContent = `${target.name} : 低い（もっと締める）`;
-    } else {
-      statusEl.textContent = `${target.name} : 高い（緩める）`;
-    }
+    // 現在の音程・周波数と目標を表示
+    const sign = cents >= 0 ? '+' : '';
+    readoutEl.textContent = `現在: ${currentNote} / ${freq.toFixed(1)}Hz (${sign}${Math.round(cents)}¢)  ｜  目標: ${target.name} / ${target.freq.toFixed(1)}Hz`;
 
-    for (let i = 0; i < score; i++) {
-      const lamp = document.getElementById(`lamp-${closestIdx}-${i}`);
-      if (i === LAMP_COUNT - 1) lamp.classList.add('on-goal');
-      else if (i >= 10) lamp.classList.add('on-high');
-      else if (i >= 5) lamp.classList.add('on-mid');
-      else lamp.classList.add('on-low');
+    if (absCents <= 3) {
+      statusEl.textContent = `★ ${target.name} ピッタリ！`;
+      statusEl.classList.add('is-goal');
+      document.getElementById(`lamp-${closestIdx}-${CENTER_IDX}`).classList.add('on-goal');
+    } else {
+      const steps = Math.min(CENTER_IDX, Math.max(1, Math.round((absCents / 50) * CENTER_IDX)));
+
+      if (cents < 0) {
+        statusEl.textContent = `${target.name} : 低い（ペグを締める ↑）`;
+        for (let i = CENTER_IDX - 1; i >= CENTER_IDX - steps; i--) {
+          const lamp = document.getElementById(`lamp-${closestIdx}-${i}`);
+          lamp.classList.add(CENTER_IDX - i >= 5 ? 'on-offset-far' : 'on-offset');
+        }
+      } else {
+        statusEl.textContent = `${target.name} : 高い（ペグを緩める ↓）`;
+        for (let i = CENTER_IDX + 1; i <= CENTER_IDX + steps; i++) {
+          const lamp = document.getElementById(`lamp-${closestIdx}-${i}`);
+          lamp.classList.add(i - CENTER_IDX >= 5 ? 'on-offset-far' : 'on-offset');
+        }
+      }
     }
   }
 

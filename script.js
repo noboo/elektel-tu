@@ -9,108 +9,131 @@ const STRINGS = [
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-const LAMP_COUNT = 15;
-const CENTER_IDX = Math.floor(LAMP_COUNT / 2); // 7（ど真ん中）
+// DOM要素
+const canvas = document.getElementById('strobe-canvas');
+const ctx = canvas.getContext('2d');
+const startBtn = document.getElementById('start-btn');
+const btnMode = document.getElementById('btn-mode');
+const btnHarm = document.getElementById('btn-harm');
+const btnHead = document.getElementById('btn-head');
+const stringsBar = document.getElementById('strings-bar');
 
-// チューニング感度の調整パラメータ
-const GOAL_ENTER_CENTS = 5;   // ① 合格に入る範囲（±5¢）
-const GOAL_EXIT_CENTS = 8;    // ① 合格から抜ける範囲（±8¢：吸い付き）
-const DAMPING_ALPHA = 0.2;    // ② メーターの重み（小さいほどしっとり動く）
-const GOAL_HOLD_MS = 500;     // ④ 完了チェックが付くまでのキープ時間（0.5秒）
-const SILENCE_HOLD_MS = 400;  // 無音ホールド時間（0.4秒）
+const noteEl = document.getElementById('note-display');
+const centsEl = document.getElementById('cents-display');
+const freqEl = document.getElementById('freq-display');
+const pegGuideEl = document.getElementById('peg-guide');
+const overBadgeEl = document.getElementById('over-badge');
 
-const metersEl = document.getElementById('meters');
-const statusEl = document.getElementById('tuner-status');
-const readoutEl = document.getElementById('tuner-readout');
-const startBtn = document.getElementById('tuner-start-btn');
+// 設定ステート
+let isFineMode = false;       // false = ROUGH, true = FINE (0.1¢)
+let isHarmonicMode = false;   // true = 12Fハーモニクス（目標周波数2倍）
+let headType = '6-IN-LINE';   // '6-IN-LINE' | '3+3'
+let lockedIdx = null;         // null = 自動, 0〜5 = 手動ロック
+const tunedStrings = new Array(STRINGS.length).fill(false);
 
-let lockedIdx = null; // null = 自動判定, 0〜5 = 手動ロック中
-const tunedStrings = new Array(STRINGS.length).fill(false); // ④ 各弦の完了フラグ
+// オーディオ・解析ステート
+let audioCtx = null;
+let analyser = null;
+let buf = null;
 
-// ラベル表示を更新（ロック・完了チェックをまとめて管理）
-function updateStringLabel(idx) {
-  const col = document.getElementById(`col-${idx}`);
-  const label = document.getElementById(`label-${idx}`);
-  const isLocked = idx === lockedIdx;
-  const isTuned = tunedStrings[idx];
-
-  col.classList.toggle('locked', isLocked);
-  col.classList.toggle('is-tuned', isTuned);
-
-  const lockIcon = isLocked ? '🔒' : '';
-  const checkIcon = isTuned ? '✓' : '';
-  label.textContent = `${lockIcon}${checkIcon}${STRINGS[idx].name}`;
-}
-
-// 6本の縦メーターを生成
-STRINGS.forEach((s, idx) => {
-  const col = document.createElement('div');
-  col.className = 'string-col';
-  col.id = `col-${idx}`;
-  col.title = 'タップで弦を固定 / 解除';
-
-  const freqLabel = document.createElement('div');
-  freqLabel.className = 'string-freq';
-  freqLabel.textContent = `${s.freq.toFixed(1)}Hz`;
-  col.appendChild(freqLabel);
-
-  const label = document.createElement('div');
-  label.className = 'string-label';
-  label.id = `label-${idx}`;
-  label.textContent = s.name;
-  col.appendChild(label);
-
-  for (let i = 0; i < LAMP_COUNT; i++) {
-    const lamp = document.createElement('div');
-    lamp.className = i === CENTER_IDX ? 'lamp is-center' : 'lamp';
-    lamp.id = `lamp-${idx}-${i}`;
-    col.appendChild(lamp);
-  }
-
-  col.addEventListener('click', () => toggleLock(idx));
-  metersEl.appendChild(col);
-});
-
-function toggleLock(idx) {
-  lockedIdx = lockedIdx === idx ? null : idx;
-
-  resetSmoothingState();
-  resetLamps();
-
-  metersEl.classList.toggle('has-lock', lockedIdx !== null);
-  STRINGS.forEach((_, i) => updateStringLabel(i));
-
-  if (lockedIdx !== null) {
-    const target = STRINGS[lockedIdx];
-    statusEl.textContent = `🔒 ${target.name} に固定中（弾いてください）`;
-    readoutEl.textContent = `目標: ${target.name} / ${target.freq.toFixed(1)}Hz（再タップで自動に戻る）`;
-  } else {
-    statusEl.textContent = audioCtx ? '自動判定（弦を弾いてください）' : '待機中（弦を弾いてください）';
-    readoutEl.textContent = '現在: -- / 目標: --';
-  }
-}
-
-let audioCtx;
-let analyser;
-let buf;
-
-// 平滑化・吸い付き・キープ判定用の状態変数
 const freqHistory = [];
-const HISTORY_SIZE = 5;
 let lastValidTime = 0;
 let lastTargetIdx = null;
-let smoothedCents = null;
+let smoothedCents = 0;
 let isInGoal = false;
 let goalStartTime = 0;
+let isSignalActive = false;
 
-function resetSmoothingState() {
+// ストロボ回転角度（ラジアン）
+let outerAngle = 0;
+let innerAngle = 0;
+let lastFrameTime = performance.now();
+
+// 6弦ボタン生成
+function renderStringsBar() {
+  stringsBar.innerHTML = '';
+  STRINGS.forEach((s, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'string-btn';
+    btn.id = `sbtn-${idx}`;
+
+    const targetHz = isHarmonicMode ? s.freq * 2 : s.freq;
+    btn.innerHTML = `
+      <span class="s-name" id="sname-${idx}">${s.name}</span>
+      <span class="s-freq">${targetHz.toFixed(1)}Hz</span>
+    `;
+
+    btn.addEventListener('click', () => {
+      lockedIdx = lockedIdx === idx ? null : idx;
+      resetTracking();
+      updateStringButtons();
+    });
+
+    stringsBar.appendChild(btn);
+  });
+  updateStringButtons();
+}
+
+function updateStringButtons(activeIdx = null) {
+  stringsBar.classList.toggle('has-lock', lockedIdx !== null);
+  STRINGS.forEach((s, i) => {
+    const btn = document.getElementById(`sbtn-${i}`);
+    const nameEl = document.getElementById(`sname-${i}`);
+    if (!btn) return;
+
+    const isLocked = i === lockedIdx;
+    const isTuned = tunedStrings[i];
+
+    btn.classList.toggle('is-locked', isLocked);
+    btn.classList.toggle('is-tuned', isTuned);
+    btn.classList.toggle('is-active', i === activeIdx);
+
+    const lockIcon = isLocked ? '🔒' : '';
+    const checkIcon = isTuned ? '✓' : '';
+    nameEl.textContent = `${lockIcon}${checkIcon}${s.name}`;
+  });
+}
+
+// コントロールボタンのイベント
+btnMode.addEventListener('click', () => {
+  isFineMode = !isFineMode;
+  btnMode.textContent = isFineMode ? 'MODE: FINE (0.1¢)' : 'MODE: ROUGH';
+  btnMode.classList.toggle('is-fine', isFineMode);
+  btnMode.classList.toggle('is-active', !isFineMode);
+  resetTracking();
+});
+
+btnHarm.addEventListener('click', () => {
+  isHarmonicMode = !isHarmonicMode;
+  btnHarm.textContent = isHarmonicMode ? 'HARM 12F: ON' : 'HARM 12F: OFF';
+  btnHarm.classList.toggle('is-active', isHarmonicMode);
+  resetTracking();
+  renderStringsBar();
+});
+
+btnHead.addEventListener('click', () => {
+  headType = headType === '6-IN-LINE' ? '3+3' : '6-IN-LINE';
+  btnHead.textContent = `HEAD: ${headType}`;
+  btnHead.classList.toggle('is-active', headType === '3+3');
+});
+
+function resetTracking() {
   freqHistory.length = 0;
   lastTargetIdx = null;
-  smoothedCents = null;
   isInGoal = false;
   goalStartTime = 0;
 }
 
+// ヘッド形状と弦番号から「締める方向」の符号を返す（3+3の1〜3弦は反転）
+function getPegDirectionSign(stringIdx) {
+  if (headType === '3+3' && stringIdx >= 3) {
+    return -1; // 3G, 2B, 1E は反対側ペグ
+  }
+  return 1;
+}
+
+// マイク起動
 async function startTuner() {
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -128,37 +151,23 @@ async function startTuner() {
     source.connect(analyser);
 
     startBtn.classList.add('is-hidden');
-    if (lockedIdx === null) {
-      statusEl.textContent = '弦を弾いてください（列タップで固定）';
-    }
-    updatePitch();
+    pegGuideEl.textContent = '弦を弾いてください';
   } catch (err) {
-    statusEl.textContent = 'マイクへのアクセスを許可してください';
+    pegGuideEl.textContent = 'マイクへのアクセスを許可してください';
     console.error(err);
   }
 }
 
 startBtn.addEventListener('click', startTuner);
 
-function freqToNote(freq) {
-  const midi = Math.round(12 * Math.log2(freq / 440) + 69);
-  const noteIdx = ((midi % 12) + 12) % 12;
-  const octave = Math.floor(midi / 12) - 1;
-  return `${NOTE_NAMES[noteIdx]}${octave}`;
-}
-
-function getMedian(arr) {
-  const sorted = [...arr].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
-}
-
+// パラボラ補間付き自己相関法（0.1セント単位の高精度検出）
 function autoCorrelate(buffer, sampleRate) {
   let rms = 0;
   for (let i = 0; i < buffer.length; i++) {
     rms += buffer[i] * buffer[i];
   }
   rms = Math.sqrt(rms / buffer.length);
-  if (rms < 0.01) return -1;
+  if (rms < 0.008) return -1;
 
   let r1 = 0;
   let r2 = buffer.length - 1;
@@ -179,7 +188,7 @@ function autoCorrelate(buffer, sampleRate) {
 
   const sliced = buffer.slice(r1, r2);
   const size = sliced.length;
-  if (size < 2) return -1;
+  if (size < 4) return -1;
 
   const c = new Float32Array(size);
   for (let i = 0; i < size; i++) {
@@ -202,116 +211,244 @@ function autoCorrelate(buffer, sampleRate) {
     }
   }
 
-  if (maxpos <= 0) return -1;
-  return sampleRate / maxpos;
+  if (maxpos <= 0 || maxpos >= size - 1) return -1;
+
+  // パラボラ補間（放物線の頂点から小数点以下の正確な周期を算出）
+  const y1 = c[maxpos - 1];
+  const y2 = c[maxpos];
+  const y3 = c[maxpos + 1];
+  const denom = 2 * (2 * y2 - y1 - y3);
+  const shift = denom !== 0 ? (y3 - y1) / denom : 0;
+
+  return sampleRate / (maxpos + shift);
 }
 
-function resetLamps() {
-  for (let s = 0; s < STRINGS.length; s++) {
-    document.getElementById(`col-${s}`).classList.remove('active');
-    for (let i = 0; i < LAMP_COUNT; i++) {
-      const lamp = document.getElementById(`lamp-${s}-${i}`);
-      lamp.className = i === CENTER_IDX ? 'lamp is-center' : 'lamp';
-    }
+function getMedian(arr) {
+  const sorted = [...arr].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+// Canvasリサイズ（Retina対応）
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+
+// 円形ストロボリングの描画
+function drawStrobe(dt) {
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const cx = w / 2;
+  const cy = h / 2;
+  const baseR = Math.min(w, h) * 0.42;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // 回転速度の計算（合致時はピタッと静止）
+  if (isSignalActive && !isInGoal) {
+    const dirSign = lastTargetIdx !== null ? getPegDirectionSign(lastTargetIdx) : 1;
+    const speedFactor = isFineMode ? 0.14 : 0.09;
+    const clampedCents = Math.max(-50, Math.min(50, smoothedCents));
+    const velocity = clampedCents * speedFactor * dirSign;
+
+    outerAngle += velocity * dt;
+    innerAngle += velocity * 1.8 * dt;
   }
-  statusEl.classList.remove('is-goal');
+
+  const activeColor = isInGoal ? '#ff3b5c' : '#38bdf8';
+  const dimColor = isInGoal ? 'rgba(255, 59, 92, 0.25)' : 'rgba(56, 189, 248, 0.15)';
+
+  // 1. 外周：ガイドリング
+  ctx.beginPath();
+  ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
+  ctx.strokeStyle = dimColor;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 2. 外周：回転ストロボセグメント（16分割）
+  const outerSegments = 16;
+  const outerR = baseR * 0.92;
+  const segArc = (Math.PI * 2) / outerSegments;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(outerAngle);
+
+  for (let i = 0; i < outerSegments; i++) {
+    const start = i * segArc;
+    const end = start + segArc * 0.45;
+    ctx.beginPath();
+    ctx.arc(0, 0, outerR, start, end);
+    ctx.strokeStyle = isSignalActive ? activeColor : 'rgba(56, 189, 248, 0.22)';
+    ctx.lineWidth = Math.max(8, baseR * 0.085);
+    ctx.lineCap = 'butt';
+    if (isSignalActive) {
+      ctx.shadowColor = activeColor;
+      ctx.shadowBlur = isInGoal ? 20 : 12;
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 3. 内周：高速ストロボリング（FINE時の微細検知用）
+  const innerSegments = 24;
+  const innerR = baseR * 0.77;
+  const innerArc = (Math.PI * 2) / innerSegments;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(innerAngle);
+
+  for (let i = 0; i < innerSegments; i++) {
+    const start = i * innerArc;
+    const end = start + innerArc * 0.35;
+    ctx.beginPath();
+    ctx.arc(0, 0, innerR, start, end);
+    ctx.strokeStyle = isSignalActive
+      ? (isInGoal ? 'rgba(255, 59, 92, 0.85)' : 'rgba(37, 99, 235, 0.85)')
+      : 'rgba(56, 189, 248, 0.1)';
+    ctx.lineWidth = Math.max(3, baseR * 0.03);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 4. 上部12時位置：ターゲット照準（赤の基準マーカー）
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.beginPath();
+  ctx.moveTo(0, -baseR * 1.04);
+  ctx.lineTo(-7, -baseR * 1.12);
+  ctx.lineTo(7, -baseR * 1.12);
+  ctx.closePath();
+  ctx.fillStyle = isInGoal ? '#ff3b5c' : 'rgba(239, 68, 68, 0.55)';
+  if (isInGoal) {
+    ctx.shadowColor = '#ff3b5c';
+    ctx.shadowBlur = 16;
+  }
+  ctx.fill();
+  ctx.restore();
 }
 
-function updatePitch() {
-  analyser.getFloatTimeDomainData(buf);
-  const rawFreq = autoCorrelate(buf, audioCtx.sampleRate);
-  const now = performance.now();
+// メインループ
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+  lastFrameTime = now;
 
-  if (rawFreq > 50 && rawFreq < 450) {
-    lastValidTime = now;
-    freqHistory.push(rawFreq);
-    if (freqHistory.length > HISTORY_SIZE) {
-      freqHistory.shift();
-    }
+  if (analyser && buf) {
+    analyser.getFloatTimeDomainData(buf);
+    const rawFreq = autoCorrelate(buf, audioCtx.sampleRate);
 
-    const freq = getMedian(freqHistory);
-    resetLamps();
+    // ハーモニクス時は検出上限を800Hzまで拡張
+    const minFreq = isHarmonicMode ? 110 : 55;
+    const maxFreq = isHarmonicMode ? 800 : 450;
 
-    // 対象の弦を決定（ロック中 or 自動判定）
-    let targetIdx = lockedIdx;
-    if (targetIdx === null) {
-      let minDiff = Infinity;
-      STRINGS.forEach((s, idx) => {
-        const diff = Math.abs(freq - s.freq);
-        if (diff < minDiff) {
-          minDiff = diff;
-          targetIdx = idx;
-        }
-      });
-    }
+    if (rawFreq > minFreq && rawFreq < maxFreq) {
+      lastValidTime = now;
+      isSignalActive = true;
 
-    const target = STRINGS[targetIdx];
-    const rawCents = 1200 * Math.log2(freq / target.freq);
+      const histSize = isFineMode ? 3 : 5;
+      freqHistory.push(rawFreq);
+      while (freqHistory.length > histSize) freqHistory.shift();
 
-    // 弦が切り替わったら平滑化・吸い付き状態をリセット
-    if (targetIdx !== lastTargetIdx) {
-      smoothedCents = rawCents;
-      isInGoal = false;
-      goalStartTime = 0;
-      lastTargetIdx = targetIdx;
-    } else {
-      // ② 重み（ダンピング）をかけて滑らかに追従
-      smoothedCents = smoothedCents * (1 - DAMPING_ALPHA) + rawCents * DAMPING_ALPHA;
-    }
+      const freq = getMedian(freqHistory);
 
-    const absCents = Math.abs(smoothedCents);
+      // 対象の弦を決定
+      let targetIdx = lockedIdx;
+      if (targetIdx === null) {
+        let minDiff = Infinity;
+        STRINGS.forEach((s, idx) => {
+          const targetHz = isHarmonicMode ? s.freq * 2 : s.freq;
+          const diff = Math.abs(freq - targetHz);
+          if (diff < minDiff) {
+            minDiff = diff;
+            targetIdx = idx;
+          }
+        });
+      }
 
-    // ① 吸い付き（ヒステリシス）判定
-    if (!isInGoal && absCents <= GOAL_ENTER_CENTS) {
-      isInGoal = true;
-      goalStartTime = now;
-    } else if (isInGoal && absCents > GOAL_EXIT_CENTS) {
-      isInGoal = false;
-      goalStartTime = 0;
-    }
+      const target = STRINGS[targetIdx];
+      const targetHz = isHarmonicMode ? target.freq * 2 : target.freq;
+      const rawCents = 1200 * Math.log2(freq / targetHz);
 
-    // ④ 0.5秒キープで完了チェック（✓）を付与
-    if (isInGoal && !tunedStrings[targetIdx] && now - goalStartTime >= GOAL_HOLD_MS) {
-      tunedStrings[targetIdx] = true;
-      updateStringLabel(targetIdx);
-    }
-
-    document.getElementById(`col-${targetIdx}`).classList.add('active');
-
-    const lockPrefix = lockedIdx !== null ? '🔒 ' : '';
-
-    if (isInGoal) {
-      // ③ 合格中は細かい数字の揺れを隠してスッキリ表示
-      const doneText = tunedStrings[targetIdx] ? '完了！' : 'ピッタリ！';
-      statusEl.textContent = `${lockPrefix}★ ${target.name} ${doneText}`;
-      statusEl.classList.add('is-goal');
-      readoutEl.textContent = `現在: ${target.name} / OK (±0¢)  ｜  目標: ${target.name} / ${target.freq.toFixed(1)}Hz`;
-      document.getElementById(`lamp-${targetIdx}-${CENTER_IDX}`).classList.add('on-goal');
-    } else {
-      const currentNote = freqToNote(freq);
-      const sign = smoothedCents >= 0 ? '+' : '';
-      readoutEl.textContent = `現在: ${currentNote} / ${freq.toFixed(1)}Hz (${sign}${Math.round(smoothedCents)}¢)  ｜  目標: ${target.name} / ${target.freq.toFixed(1)}Hz`;
-
-      const steps = Math.min(CENTER_IDX, Math.max(1, Math.round((absCents / 50) * CENTER_IDX)));
-
-      if (smoothedCents < 0) {
-        statusEl.textContent = `${lockPrefix}${target.name} : 低い（ペグを締める ↑）`;
-        for (let i = CENTER_IDX - 1; i >= CENTER_IDX - steps; i--) {
-          const lamp = document.getElementById(`lamp-${targetIdx}-${i}`);
-          lamp.classList.add(CENTER_IDX - i >= 5 ? 'on-offset-far' : 'on-offset');
-        }
+      // ダンピング（ROUGHはしっとり、FINEはダイレクト）
+      const alpha = isFineMode ? 0.35 : 0.18;
+      if (targetIdx !== lastTargetIdx) {
+        smoothedCents = rawCents;
+        isInGoal = false;
+        goalStartTime = 0;
+        lastTargetIdx = targetIdx;
       } else {
-        statusEl.textContent = `${lockPrefix}${target.name} : 高い（ペグを緩める ↓）`;
-        for (let i = CENTER_IDX + 1; i <= CENTER_IDX + steps; i++) {
-          const lamp = document.getElementById(`lamp-${targetIdx}-${i}`);
-          lamp.classList.add(i - CENTER_IDX >= 5 ? 'on-offset-far' : 'on-offset');
+        smoothedCents = smoothedCents * (1 - alpha) + rawCents * alpha;
+      }
+
+      const absCents = Math.abs(smoothedCents);
+      const enterThreshold = isFineMode ? 1.0 : 5.0;
+      const exitThreshold = isFineMode ? 1.8 : 8.0;
+
+      // 吸い付き（ヒステリシス）
+      if (!isInGoal && absCents <= enterThreshold) {
+        isInGoal = true;
+        goalStartTime = now;
+      } else if (isInGoal && absCents > exitThreshold) {
+        isInGoal = false;
+        goalStartTime = 0;
+      }
+
+      // 0.5秒キープで完了チェック（✓）
+      if (isInGoal && !tunedStrings[targetIdx] && now - goalStartTime >= 500) {
+        tunedStrings[targetIdx] = true;
+      }
+
+      updateStringButtons(targetIdx);
+
+      // 中央ディスプレイ更新
+      noteEl.textContent = target.name;
+      noteEl.classList.toggle('is-goal', isInGoal);
+      centsEl.classList.toggle('is-goal', isInGoal);
+      pegGuideEl.classList.toggle('is-goal', isInGoal);
+
+      // 行き過ぎ警告（OVER）判定
+      const isOver = !isInGoal && smoothedCents > enterThreshold;
+      overBadgeEl.classList.toggle('is-visible', isOver);
+
+      if (isInGoal) {
+        centsEl.textContent = isFineMode ? `${smoothedCents >= 0 ? '+' : ''}${smoothedCents.toFixed(1)} ¢` : 'OK (±0¢)';
+        freqEl.textContent = `${freq.toFixed(1)} Hz ${isHarmonicMode ? '[12F HARM]' : ''}`;
+        pegGuideEl.textContent = tunedStrings[targetIdx] ? '★ LOCKED / 完了' : '★ ピッタリ！';
+      } else {
+        const sign = smoothedCents >= 0 ? '+' : '';
+        centsEl.textContent = `${sign}${smoothedCents.toFixed(1)} ¢`;
+        freqEl.textContent = `${freq.toFixed(1)} / ${targetHz.toFixed(1)} Hz`;
+
+        const dirSign = getPegDirectionSign(targetIdx);
+        if (smoothedCents < 0) {
+          const arrow = dirSign === 1 ? '↺' : '↻';
+          pegGuideEl.textContent = `${arrow} 低い（ペグを締める）`;
+        } else {
+          const arrow = dirSign === 1 ? '↻' : '↺';
+          pegGuideEl.textContent = `${arrow} 高い（緩めて巻き上げ）`;
         }
       }
+    } else if (now - lastValidTime > 450) {
+      isSignalActive = false;
+      isInGoal = false;
+      overBadgeEl.classList.remove('is-visible');
+      noteEl.classList.remove('is-goal');
+      centsEl.classList.remove('is-goal');
+      pegGuideEl.classList.remove('is-goal');
+      updateStringButtons(null);
     }
-  } else if (now - lastValidTime > SILENCE_HOLD_MS) {
-    resetSmoothingState();
-    resetLamps();
   }
 
-  requestAnimationFrame(updatePitch);
+  drawStrobe(dt);
+  requestAnimationFrame(loop);
 }
+
+// 初期化
+renderStringsBar();
+resizeCanvas();
+requestAnimationFrame(loop);

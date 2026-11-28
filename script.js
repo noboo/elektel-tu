@@ -1,3 +1,7 @@
+/* =========================================================
+   stars-tuner | Circular Strobe Guitar Tuner
+   ========================================================= */
+
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 const I18N = {
@@ -95,15 +99,6 @@ const I18N = {
   }
 };
 
-function noteToFreq(noteStr) {
-  const m = /^([A-G]#?)(\d)$/.exec(noteStr);
-  if (!m) return 440;
-  const noteIdx = NOTE_NAMES.indexOf(m[1]);
-  const octave = parseInt(m[2], 10);
-  const midi = (octave + 1) * 12 + noteIdx;
-  return 440 * Math.pow(2, (midi - 69) / 12);
-}
-
 const TUNINGS = {
   STD:       { label: 'STD (E A D G B E)',    notes: ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
   DROP_D:    { label: 'DROP D',               notes: ['D2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
@@ -122,47 +117,52 @@ const OFFSETS = {
   JT:  [-3.0, -6.0, -8.0, -4.0, -6.0, -3.0]
 };
 
-// DOM要素
+// DOM References
+const $ = (id) => document.getElementById(id);
 const tunerShell = document.querySelector('.tuner-shell');
-const canvas = document.getElementById('strobe-canvas');
+const canvas = $('strobe-canvas');
 const ctx = canvas.getContext('2d');
-const startBtn = document.getElementById('start-btn');
-const selTuning = document.getElementById('sel-tuning');
-const selFunc = document.getElementById('sel-func');
-const selOffset = document.getElementById('sel-offset');
-const selScale = document.getElementById('sel-scale');
-const btnHead = document.getElementById('btn-head');
-const btnMode = document.getElementById('btn-mode');
-const btnCheck = document.getElementById('btn-check');
-const btnOctRef = document.getElementById('btn-oct-ref');
-const stringsBar = document.getElementById('strings-bar');
-const btnProToggle = document.getElementById('btn-pro-toggle');
-const btnLang = document.getElementById('btn-lang');
-const proDrawer = document.getElementById('pro-drawer');
-const statusPill = document.getElementById('status-pill');
 
-const noteEl = document.getElementById('note-display');
-const centsEl = document.getElementById('cents-display');
-const freqEl = document.getElementById('freq-display');
-const subMetricEl = document.getElementById('sub-metric');
-const pegGuideEl = document.getElementById('peg-guide');
-const overBadgeEl = document.getElementById('over-badge');
+const dom = {
+  startBtn: $('start-btn'),
+  selTuning: $('sel-tuning'),
+  selFunc: $('sel-func'),
+  selOffset: $('sel-offset'),
+  selScale: $('sel-scale'),
+  btnHead: $('btn-head'),
+  btnMode: $('btn-mode'),
+  btnCheck: $('btn-check'),
+  btnOctRef: $('btn-oct-ref'),
+  btnProToggle: $('btn-pro-toggle'),
+  btnLang: $('btn-lang'),
+  proDrawer: $('pro-drawer'),
+  statusPill: $('status-pill'),
+  stringsBar: $('strings-bar'),
+  note: $('note-display'),
+  cents: $('cents-display'),
+  freq: $('freq-display'),
+  subMetric: $('sub-metric'),
+  pegGuide: $('peg-guide'),
+  overBadge: $('over-badge')
+};
 
-// 設定ステート（日本語ブラウザのみ ja、それ以外はすべて en）
-let lang = (navigator.language || '').toLowerCase().startsWith('ja') ? 'ja' : 'en';
-let currentTuningKey = 'STD';
-let currentOffsetKey = 'OFF';
-let currentFuncMode = 'TUNE';
-let currentScaleMm = 648;
-let isFineMode = false;
-let headType = '6-IN-LINE';
-let lockedIdx = null;
-let isCheckEnabled = false;
-const tunedStrings = new Array(6).fill(false);
+// State
+const state = {
+  lang: (navigator.language || '').toLowerCase().startsWith('ja') ? 'ja' : 'en',
+  tuningKey: 'STD',
+  offsetKey: 'OFF',
+  funcMode: 'TUNE',
+  scaleMm: 648,
+  isFine: false,
+  headType: '6-IN-LINE',
+  lockedIdx: null,
+  isCheckEnabled: false,
+  tunedStrings: new Array(6).fill(false),
+  octRefFreq: null,
+  latestFreq: -1
+};
 
-let octRefFreq = null;
-let latestDetectedFreq = -1;
-
+// Audio & Strobe State
 let audioCtx = null;
 let analyser = null;
 let timeBuf = null;
@@ -183,123 +183,55 @@ let outerVelocity = 0;
 let innerVelocity = 0;
 let lastFrameTime = performance.now();
 
-function t() {
-  return I18N[lang];
+/* --- Helpers --- */
+
+const t = () => I18N[state.lang];
+
+function noteToFreq(noteStr) {
+  const m = /^([A-G]#?)(\d)$/.exec(noteStr);
+  if (!m) return 440;
+  const midi = (parseInt(m[2], 10) + 1) * 12 + NOTE_NAMES.indexOf(m[1]);
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+function getCurrentStrings() {
+  const notes = TUNINGS[state.tuningKey].notes;
+  const offCents = OFFSETS[state.offsetKey];
+  return notes.map((noteStr, i) => {
+    const offset = offCents[i];
+    return {
+      name: `${6 - i}${noteStr.replace(/\d/, '')}`,
+      freq: noteToFreq(noteStr) * Math.pow(2, offset / 1200),
+      offset
+    };
+  });
+}
+
+function getPegDirectionSign(stringIdx) {
+  return (state.headType === '3+3' && stringIdx >= 3) ? -1 : 1;
+}
+
+function getMedian(arr) {
+  const sorted = [...arr].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+function calcSaddleOffsetMm(scaleMm, centsDiff) {
+  return scaleMm * (1 - Math.pow(2, -centsDiff / 1200));
 }
 
 function populateSelect(selectEl, options, currentVal) {
   selectEl.innerHTML = '';
-  options.forEach((o) => {
+  options.forEach(({ value, label }) => {
     const opt = document.createElement('option');
-    opt.value = o.value;
-    opt.textContent = o.label;
-    if (o.value === currentVal) opt.selected = true;
+    opt.value = value;
+    opt.textContent = label;
+    opt.selected = value === currentVal;
     selectEl.appendChild(opt);
   });
 }
 
-function applyLanguage() {
-  const dict = t();
-  document.documentElement.lang = lang;
-  btnLang.textContent = dict.langBtn;
-
-  const isOpen = !proDrawer.classList.contains('is-hidden');
-  btnProToggle.textContent = isOpen ? dict.geekOpen : dict.geekClosed;
-
-  btnMode.textContent = isFineMode ? dict.modeFine : dict.modeRough;
-  populateSelect(selFunc, dict.funcOptions, currentFuncMode);
-  populateSelect(selOffset, dict.offsetOptions, currentOffsetKey);
-
-  btnHead.textContent = headType === '6-IN-LINE' ? dict.headInline : dict.head33;
-  btnCheck.textContent = isCheckEnabled ? dict.checkOn : dict.checkOff;
-  overBadgeEl.textContent = dict.overBadge;
-
-  if (octRefFreq !== null) {
-    btnOctRef.textContent = dict.octLockBtn(octRefFreq.toFixed(1));
-  } else {
-    btnOctRef.textContent = dict.octSetBtn;
-  }
-
-  if (!isSignalActive) {
-    if (currentFuncMode === 'OCTAVE') {
-      subMetricEl.textContent = octRefFreq !== null ? dict.octStep2Hint : dict.octStep1Hint;
-    } else {
-      pegGuideEl.textContent = dict.pluckPrompt;
-    }
-  }
-  updateStatusPill();
-}
-
-function getCurrentStrings() {
-  const notes = TUNINGS[currentTuningKey].notes;
-  const offCents = OFFSETS[currentOffsetKey];
-  return notes.map((noteStr, i) => {
-    const baseFreq = noteToFreq(noteStr);
-    const offset = offCents[i];
-    const targetFreq = baseFreq * Math.pow(2, offset / 1200);
-    const shortNote = noteStr.replace(/\d/, '');
-    return { name: `${6 - i}${shortNote}`, freq: targetFreq, offset };
-  });
-}
-
-Object.entries(TUNINGS).forEach(([key, val]) => {
-  const opt = document.createElement('option');
-  opt.value = key;
-  opt.textContent = val.label;
-  selTuning.appendChild(opt);
-});
-
-function renderStringsBar() {
-  const strings = getCurrentStrings();
-  const isOctaveOrHarm = currentFuncMode === 'HARM 12F' || currentFuncMode === 'OCTAVE';
-
-  stringsBar.innerHTML = '';
-  strings.forEach((s, idx) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'string-btn';
-    btn.id = `sbtn-${idx}`;
-
-    const displayHz = isOctaveOrHarm ? s.freq * 2 : s.freq;
-    const offText = s.offset !== 0 ? `${s.offset > 0 ? '+' : ''}${s.offset}¢` : '';
-
-    btn.innerHTML = `
-      <span class="s-name" id="sname-${idx}">${s.name}</span>
-      <span class="s-freq">${displayHz.toFixed(1)}Hz</span>
-      <span class="s-off">${offText}</span>
-    `;
-
-    btn.addEventListener('click', () => {
-      lockedIdx = lockedIdx === idx ? null : idx;
-      resetTracking();
-      updateStringButtons();
-    });
-
-    stringsBar.appendChild(btn);
-  });
-  updateStringButtons();
-}
-
-function updateStringButtons(activeIdx = null) {
-  const strings = getCurrentStrings();
-  stringsBar.classList.toggle('has-lock', lockedIdx !== null);
-  strings.forEach((s, i) => {
-    const btn = document.getElementById(`sbtn-${i}`);
-    const nameEl = document.getElementById(`sname-${i}`);
-    if (!btn) return;
-
-    const isLocked = i === lockedIdx;
-    const isTuned = tunedStrings[i];
-
-    btn.classList.toggle('is-locked', isLocked);
-    btn.classList.toggle('is-tuned', isTuned);
-    btn.classList.toggle('is-active', i === activeIdx);
-
-    const lockIcon = isLocked ? '🔒' : '';
-    const checkIcon = isTuned ? '✓' : '';
-    nameEl.textContent = `${lockIcon}${checkIcon}${s.name}`;
-  });
-}
+/* --- UI Updates --- */
 
 function resetTracking() {
   freqHistory.length = 0;
@@ -310,123 +242,205 @@ function resetTracking() {
 }
 
 function resetOctaveRef() {
-  octRefFreq = null;
-  btnOctRef.textContent = t().octSetBtn;
-  btnOctRef.classList.remove('is-locked');
-  subMetricEl.textContent = currentFuncMode === 'OCTAVE' ? t().octStep1Hint : '';
+  state.octRefFreq = null;
+  dom.btnOctRef.textContent = t().octSetBtn;
+  dom.btnOctRef.classList.remove('is-locked');
+  dom.subMetric.textContent = state.funcMode === 'OCTAVE' ? t().octStep1Hint : '';
 }
 
 function updateStatusPill() {
   const tags = [];
-  if (currentTuningKey !== 'STD') tags.push(currentTuningKey);
-  if (currentOffsetKey !== 'OFF') tags.push(currentOffsetKey);
-  if (currentFuncMode !== 'TUNE') tags.push(t().funcShort[currentFuncMode]);
-  statusPill.textContent = tags.join(' / ');
+  if (state.tuningKey !== 'STD') tags.push(state.tuningKey);
+  if (state.offsetKey !== 'OFF') tags.push(state.offsetKey);
+  if (state.funcMode !== 'TUNE') tags.push(t().funcShort[state.funcMode]);
+  dom.statusPill.textContent = tags.join(' / ');
 
-  // EVH / JT と 弦劣化 / オクターブ のときだけピンクに光らせる
-  selOffset.classList.toggle('is-changed', currentOffsetKey === 'EVH' || currentOffsetKey === 'JT');
-  selFunc.classList.toggle('is-changed', currentFuncMode === 'OVERTONE' || currentFuncMode === 'OCTAVE');
+  dom.selOffset.classList.toggle('is-changed', state.offsetKey === 'EVH' || state.offsetKey === 'JT');
+  dom.selFunc.classList.toggle('is-changed', state.funcMode === 'OVERTONE' || state.funcMode === 'OCTAVE');
 }
 
-btnLang.addEventListener('click', () => {
-  lang = lang === 'ja' ? 'en' : 'ja';
+function applyLanguage() {
+  const dict = t();
+  document.documentElement.lang = state.lang;
+  dom.btnLang.textContent = dict.langBtn;
+
+  const isOpen = !dom.proDrawer.classList.contains('is-hidden');
+  dom.btnProToggle.textContent = isOpen ? dict.geekOpen : dict.geekClosed;
+
+  dom.btnMode.textContent = state.isFine ? dict.modeFine : dict.modeRough;
+  populateSelect(dom.selFunc, dict.funcOptions, state.funcMode);
+  populateSelect(dom.selOffset, dict.offsetOptions, state.offsetKey);
+
+  dom.btnHead.textContent = state.headType === '6-IN-LINE' ? dict.headInline : dict.head33;
+  dom.btnCheck.textContent = state.isCheckEnabled ? dict.checkOn : dict.checkOff;
+  dom.overBadge.textContent = dict.overBadge;
+
+  dom.btnOctRef.textContent = state.octRefFreq !== null
+    ? dict.octLockBtn(state.octRefFreq.toFixed(1))
+    : dict.octSetBtn;
+
+  if (!isSignalActive) {
+    if (state.funcMode === 'OCTAVE') {
+      dom.subMetric.textContent = state.octRefFreq !== null ? dict.octStep2Hint : dict.octStep1Hint;
+    } else {
+      dom.pegGuide.textContent = dict.pluckPrompt;
+    }
+  }
+  updateStatusPill();
+}
+
+function renderStringsBar() {
+  const strings = getCurrentStrings();
+  const isHigh = state.funcMode === 'HARM 12F' || state.funcMode === 'OCTAVE';
+
+  dom.stringsBar.innerHTML = '';
+  strings.forEach((s, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'string-btn';
+    btn.id = `sbtn-${idx}`;
+
+    const displayHz = isHigh ? s.freq * 2 : s.freq;
+    const offText = s.offset !== 0 ? `${s.offset > 0 ? '+' : ''}${s.offset}¢` : '';
+
+    btn.innerHTML = `
+      <span class="s-name" id="sname-${idx}">${s.name}</span>
+      <span class="s-freq">${displayHz.toFixed(1)}Hz</span>
+      <span class="s-off">${offText}</span>
+    `;
+
+    btn.addEventListener('click', () => {
+      state.lockedIdx = state.lockedIdx === idx ? null : idx;
+      resetTracking();
+      updateStringButtons();
+    });
+
+    dom.stringsBar.appendChild(btn);
+  });
+  updateStringButtons();
+}
+
+function updateStringButtons(activeIdx = null) {
+  const strings = getCurrentStrings();
+  dom.stringsBar.classList.toggle('has-lock', state.lockedIdx !== null);
+
+  strings.forEach((s, i) => {
+    const btn = $(`sbtn-${i}`);
+    const nameEl = $(`sname-${i}`);
+    if (!btn) return;
+
+    const isLocked = i === state.lockedIdx;
+    const isTuned = state.tunedStrings[i];
+
+    btn.classList.toggle('is-locked', isLocked);
+    btn.classList.toggle('is-tuned', isTuned);
+    btn.classList.toggle('is-active', i === activeIdx);
+
+    nameEl.textContent = `${isLocked ? '🔒' : ''}${isTuned ? '✓' : ''}${s.name}`;
+  });
+}
+
+/* --- Events --- */
+
+Object.entries(TUNINGS).forEach(([value, { label }]) => {
+  const opt = document.createElement('option');
+  opt.value = value;
+  opt.textContent = label;
+  dom.selTuning.appendChild(opt);
+});
+
+dom.btnLang.addEventListener('click', () => {
+  state.lang = state.lang === 'ja' ? 'en' : 'ja';
   applyLanguage();
 });
 
-btnProToggle.addEventListener('click', () => {
-  const isOpen = !proDrawer.classList.toggle('is-hidden');
-  btnProToggle.textContent = isOpen ? t().geekOpen : t().geekClosed;
-  btnProToggle.classList.toggle('is-active', isOpen);
-  btnProToggle.setAttribute('aria-expanded', String(isOpen));
+dom.btnProToggle.addEventListener('click', () => {
+  const isOpen = !dom.proDrawer.classList.toggle('is-hidden');
+  dom.btnProToggle.textContent = isOpen ? t().geekOpen : t().geekClosed;
+  dom.btnProToggle.classList.toggle('is-active', isOpen);
+  dom.btnProToggle.setAttribute('aria-expanded', String(isOpen));
   resizeCanvas();
 });
 
-selTuning.addEventListener('change', () => {
-  currentTuningKey = selTuning.value;
-  tunedStrings.fill(false);
-  resetTracking();
-  resetOctaveRef();
-  renderStringsBar();
-  updateStatusPill();
-});
-
-selOffset.addEventListener('change', () => {
-  currentOffsetKey = selOffset.value;
-  resetTracking();
-  renderStringsBar();
-  updateStatusPill();
-});
-
-selFunc.addEventListener('change', () => {
-  currentFuncMode = selFunc.value;
-  const isOct = currentFuncMode === 'OCTAVE';
-  selScale.classList.toggle('is-hidden', !isOct);
-  btnOctRef.classList.toggle('is-hidden', !isOct);
-
-  resetTracking();
-  resetOctaveRef();
-  if (!isOct) subMetricEl.textContent = '';
-  renderStringsBar();
-  updateStatusPill();
-});
-
-selScale.addEventListener('change', () => {
-  currentScaleMm = Number(selScale.value);
-});
-
-btnHead.addEventListener('click', () => {
-  headType = headType === '6-IN-LINE' ? '3+3' : '6-IN-LINE';
-  btnHead.classList.toggle('is-active', headType === '3+3');
-  applyLanguage();
-});
-
-btnMode.addEventListener('click', () => {
-  isFineMode = !isFineMode;
-  btnMode.classList.toggle('is-fine', isFineMode);
-  btnMode.classList.toggle('is-active', !isFineMode);
+dom.btnMode.addEventListener('click', () => {
+  state.isFine = !state.isFine;
+  dom.btnMode.classList.toggle('is-fine', state.isFine);
+  dom.btnMode.classList.toggle('is-active', !state.isFine);
   resetTracking();
   applyLanguage();
 });
 
-btnCheck.addEventListener('click', () => {
-  isCheckEnabled = !isCheckEnabled;
-  btnCheck.classList.toggle('is-active', isCheckEnabled);
-  if (!isCheckEnabled) {
-    tunedStrings.fill(false);
+dom.btnHead.addEventListener('click', () => {
+  state.headType = state.headType === '6-IN-LINE' ? '3+3' : '6-IN-LINE';
+  dom.btnHead.classList.toggle('is-active', state.headType === '3+3');
+  applyLanguage();
+});
+
+dom.btnCheck.addEventListener('click', () => {
+  state.isCheckEnabled = !state.isCheckEnabled;
+  dom.btnCheck.classList.toggle('is-active', state.isCheckEnabled);
+  if (!state.isCheckEnabled) {
+    state.tunedStrings.fill(false);
     updateStringButtons(lastTargetIdx);
   }
   applyLanguage();
 });
 
-btnOctRef.addEventListener('click', () => {
-  if (octRefFreq !== null) {
+dom.selTuning.addEventListener('change', () => {
+  state.tuningKey = dom.selTuning.value;
+  state.tunedStrings.fill(false);
+  resetTracking();
+  resetOctaveRef();
+  renderStringsBar();
+  updateStatusPill();
+});
+
+dom.selOffset.addEventListener('change', () => {
+  state.offsetKey = dom.selOffset.value;
+  resetTracking();
+  renderStringsBar();
+  updateStatusPill();
+});
+
+dom.selFunc.addEventListener('change', () => {
+  state.funcMode = dom.selFunc.value;
+  const isOct = state.funcMode === 'OCTAVE';
+  dom.selScale.classList.toggle('is-hidden', !isOct);
+  dom.btnOctRef.classList.toggle('is-hidden', !isOct);
+
+  resetTracking();
+  resetOctaveRef();
+  if (!isOct) dom.subMetric.textContent = '';
+  renderStringsBar();
+  updateStatusPill();
+});
+
+dom.selScale.addEventListener('change', () => {
+  state.scaleMm = Number(dom.selScale.value);
+});
+
+dom.btnOctRef.addEventListener('click', () => {
+  if (state.octRefFreq !== null) {
     resetOctaveRef();
     return;
   }
-  if (latestDetectedFreq > 100) {
-    octRefFreq = latestDetectedFreq;
-    btnOctRef.textContent = t().octLockBtn(octRefFreq.toFixed(1));
-    btnOctRef.classList.add('is-locked');
-    subMetricEl.textContent = t().octStep2Hint;
+  if (state.latestFreq > 100) {
+    state.octRefFreq = state.latestFreq;
+    dom.btnOctRef.textContent = t().octLockBtn(state.octRefFreq.toFixed(1));
+    dom.btnOctRef.classList.add('is-locked');
+    dom.subMetric.textContent = t().octStep2Hint;
   } else {
-    pegGuideEl.textContent = t().octNeedHarm;
+    dom.pegGuide.textContent = t().octNeedHarm;
   }
 });
 
-function getPegDirectionSign(stringIdx) {
-  if (headType === '3+3' && stringIdx >= 3) return -1;
-  return 1;
-}
+/* --- Audio Engine --- */
 
 async function startTuner() {
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false
-      }
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
     });
     const source = audioCtx.createMediaStreamSource(stream);
     analyser = audioCtx.createAnalyser();
@@ -435,29 +449,27 @@ async function startTuner() {
     freqBuf = new Float32Array(analyser.frequencyBinCount);
     source.connect(analyser);
 
-    startBtn.classList.add('is-hidden');
-    pegGuideEl.textContent = t().pluckPrompt;
+    dom.startBtn.classList.add('is-hidden');
+    dom.pegGuide.textContent = t().pluckPrompt;
   } catch (err) {
-    pegGuideEl.textContent = t().micError;
+    dom.pegGuide.textContent = t().micError;
     console.error(err);
   }
 }
-startBtn.addEventListener('click', startTuner);
+dom.startBtn.addEventListener('click', startTuner);
 
 function autoCorrelate(buffer, sampleRate) {
   let rms = 0;
   for (let i = 0; i < buffer.length; i++) rms += buffer[i] * buffer[i];
-  rms = Math.sqrt(rms / buffer.length);
-  if (rms < 0.008) return -1;
+  if (Math.sqrt(rms / buffer.length) < 0.008) return -1;
 
   let r1 = 0;
   let r2 = buffer.length - 1;
-  const thres = 0.2;
   for (let i = 0; i < buffer.length / 2; i++) {
-    if (Math.abs(buffer[i]) < thres) { r1 = i; break; }
+    if (Math.abs(buffer[i]) < 0.2) { r1 = i; break; }
   }
   for (let i = 1; i < buffer.length / 2; i++) {
-    if (Math.abs(buffer[buffer.length - i]) < thres) { r2 = buffer.length - i; break; }
+    if (Math.abs(buffer[buffer.length - i]) < 0.2) { r2 = buffer.length - i; break; }
   }
 
   const sliced = buffer.slice(r1, r2);
@@ -513,14 +525,7 @@ function detectSecondHarmonicCents(f0) {
   return 1200 * Math.log2(measured2f / expectedHz);
 }
 
-function calcSaddleOffsetMm(scaleMm, centsDiff) {
-  return scaleMm * (1 - Math.pow(2, -centsDiff / 1200));
-}
-
-function getMedian(arr) {
-  const sorted = [...arr].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
-}
+/* --- Canvas Renderer --- */
 
 function resizeCanvas() {
   const dpr = window.devicePixelRatio || 1;
@@ -540,34 +545,30 @@ function drawStrobe(dt) {
 
   ctx.clearRect(0, 0, w, h);
 
-  const mode = currentFuncMode;
-  const stopZone = isFineMode ? 0.4 : 1.5;
-  const maxSpeed = isFineMode ? 2.2 : 1.6;
+  const mode = state.funcMode;
+  const stopZone = state.isFine ? 0.4 : 1.5;
+  const maxSpeed = state.isFine ? 2.2 : 1.6;
   const dirSign = lastTargetIdx !== null ? getPegDirectionSign(lastTargetIdx) : 1;
 
   let targetOuterVel = 0;
   let targetInnerVel = 0;
 
   if (isSignalActive) {
-    if (mode === 'OCTAVE' && octRefFreq !== null) {
+    if (mode === 'OCTAVE' && state.octRefFreq !== null) {
       targetOuterVel = 0;
       const absInner = Math.abs(smoothedInnerCents);
       if (absInner > stopZone) {
-        const sign = smoothedInnerCents >= 0 ? 1 : -1;
-        targetInnerVel = sign * Math.min(1, absInner / 50) * maxSpeed * 1.4;
+        targetInnerVel = Math.sign(smoothedInnerCents) * Math.min(1, absInner / 50) * maxSpeed * 1.4;
       }
     } else {
       const absOuter = Math.abs(smoothedCents);
       if (absOuter > stopZone) {
-        const sign = smoothedCents >= 0 ? 1 : -1;
-        targetOuterVel = sign * Math.min(1, absOuter / 50) * maxSpeed * dirSign;
+        targetOuterVel = Math.sign(smoothedCents) * Math.min(1, absOuter / 50) * maxSpeed * dirSign;
       }
-
       if (mode === 'OVERTONE') {
         const absInner = Math.abs(smoothedInnerCents);
         if (absInner > 1.0) {
-          const sign = smoothedInnerCents >= 0 ? 1 : -1;
-          targetInnerVel = sign * Math.min(1, absInner / 30) * maxSpeed * 1.5;
+          targetInnerVel = Math.sign(smoothedInnerCents) * Math.min(1, absInner / 30) * maxSpeed * 1.5;
         }
       } else {
         targetInnerVel = targetOuterVel * 1.4;
@@ -584,34 +585,29 @@ function drawStrobe(dt) {
   outerAngle += outerVelocity * dt;
   innerAngle += innerVelocity * dt;
 
-  const isOuterGoal = (mode === 'OCTAVE' && octRefFreq !== null) ? true : isInGoal;
+  const isOctLocked = mode === 'OCTAVE' && state.octRefFreq !== null;
+  const isOuterGoal = isOctLocked ? true : isInGoal;
   const activeColor = isOuterGoal ? '#ff2a85' : '#38bdf8';
-  const dimColor = isOuterGoal ? 'rgba(255, 42, 133, 0.3)' : 'rgba(56, 189, 248, 0.16)';
 
+  // Outer Guide Ring
   ctx.beginPath();
   ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
-  ctx.strokeStyle = dimColor;
+  ctx.strokeStyle = isOuterGoal ? 'rgba(255, 42, 133, 0.3)' : 'rgba(56, 189, 248, 0.16)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  const outerSegments = 16;
+  // Outer Strobe Ring (16 segments)
   const outerR = baseR * 0.90;
-  const segArc = (Math.PI * 2) / outerSegments;
-
+  const segArc = (Math.PI * 2) / 16;
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(outerAngle);
-  for (let i = 0; i < outerSegments; i++) {
-    const start = i * segArc;
-    const end = start + segArc * 0.48;
+  for (let i = 0; i < 16; i++) {
     ctx.beginPath();
-    ctx.arc(0, 0, outerR, start, end);
-    ctx.strokeStyle = (isSignalActive || (mode === 'OCTAVE' && octRefFreq !== null))
-      ? activeColor
-      : 'rgba(56, 189, 248, 0.22)';
+    ctx.arc(0, 0, outerR, i * segArc, i * segArc + segArc * 0.48);
+    ctx.strokeStyle = (isSignalActive || isOctLocked) ? activeColor : 'rgba(56, 189, 248, 0.22)';
     ctx.lineWidth = Math.max(14, baseR * 0.14);
-    ctx.lineCap = 'butt';
-    if (isSignalActive || (mode === 'OCTAVE' && octRefFreq !== null)) {
+    if (isSignalActive || isOctLocked) {
       ctx.shadowColor = activeColor;
       ctx.shadowBlur = isOuterGoal ? 26 : 14;
     }
@@ -619,21 +615,19 @@ function drawStrobe(dt) {
   }
   ctx.restore();
 
-  const innerSegments = 24;
+  // Inner Strobe Ring (24 segments)
   const innerR = baseR * 0.72;
-  const innerArc = (Math.PI * 2) / innerSegments;
+  const innerArc = (Math.PI * 2) / 24;
   const isInnerPink = (mode === 'OCTAVE' || mode === 'OVERTONE')
-    ? (isSignalActive && Math.abs(smoothedInnerCents) <= (isFineMode ? 1.5 : 3.0))
+    ? (isSignalActive && Math.abs(smoothedInnerCents) <= (state.isFine ? 1.5 : 3.0))
     : isInGoal;
 
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(innerAngle);
-  for (let i = 0; i < innerSegments; i++) {
-    const start = i * innerArc;
-    const end = start + innerArc * 0.38;
+  for (let i = 0; i < 24; i++) {
     ctx.beginPath();
-    ctx.arc(0, 0, innerR, start, end);
+    ctx.arc(0, 0, innerR, i * innerArc, i * innerArc + innerArc * 0.38);
     ctx.strokeStyle = isSignalActive
       ? (isInnerPink ? 'rgba(255, 42, 133, 0.92)' : 'rgba(56, 189, 248, 0.85)')
       : 'rgba(56, 189, 248, 0.12)';
@@ -646,6 +640,7 @@ function drawStrobe(dt) {
   }
   ctx.restore();
 
+  // 12 o'clock Target Marker
   ctx.save();
   ctx.translate(cx, cy);
   ctx.beginPath();
@@ -662,6 +657,14 @@ function drawStrobe(dt) {
   ctx.restore();
 }
 
+/* --- Main Loop --- */
+
+function setGoalClasses(active) {
+  dom.note.classList.toggle('is-goal', active);
+  dom.cents.classList.toggle('is-goal', active);
+  dom.pegGuide.classList.toggle('is-goal', active);
+}
+
 function loop(now) {
   const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
   lastFrameTime = now;
@@ -669,67 +672,57 @@ function loop(now) {
   if (analyser && timeBuf) {
     analyser.getFloatTimeDomainData(timeBuf);
     const rawFreq = autoCorrelate(timeBuf, audioCtx.sampleRate);
-    const mode = currentFuncMode;
+    const mode = state.funcMode;
     const isHighRange = mode === 'HARM 12F' || mode === 'OCTAVE';
     const dict = t();
 
-    const minFreq = isHighRange ? 100 : 50;
-    const maxFreq = isHighRange ? 900 : 480;
-
-    if (rawFreq > minFreq && rawFreq < maxFreq) {
+    if (rawFreq > (isHighRange ? 100 : 50) && rawFreq < (isHighRange ? 900 : 480)) {
       lastValidTime = now;
       isSignalActive = true;
 
-      const histSize = isFineMode ? 3 : 5;
       freqHistory.push(rawFreq);
-      while (freqHistory.length > histSize) freqHistory.shift();
+      while (freqHistory.length > (state.isFine ? 3 : 5)) freqHistory.shift();
 
       const freq = getMedian(freqHistory);
-      latestDetectedFreq = freq;
+      state.latestFreq = freq;
 
       const strings = getCurrentStrings();
-      let targetIdx = lockedIdx;
+      let targetIdx = state.lockedIdx;
       if (targetIdx === null) {
         let minDiff = Infinity;
         strings.forEach((s, idx) => {
-          const targetHz = isHighRange ? s.freq * 2 : s.freq;
-          const diff = Math.abs(freq - targetHz);
+          const diff = Math.abs(freq - (isHighRange ? s.freq * 2 : s.freq));
           if (diff < minDiff) { minDiff = diff; targetIdx = idx; }
         });
       }
 
       const target = strings[targetIdx];
       const targetHz = isHighRange ? target.freq * 2 : target.freq;
-      const alpha = isFineMode ? 0.35 : 0.18;
+      const alpha = state.isFine ? 0.35 : 0.18;
 
-      if (mode === 'OCTAVE' && octRefFreq !== null) {
-        const octCents = 1200 * Math.log2(freq / octRefFreq);
+      if (mode === 'OCTAVE' && state.octRefFreq !== null) {
+        const octCents = 1200 * Math.log2(freq / state.octRefFreq);
         smoothedInnerCents = smoothedInnerCents * (1 - alpha) + octCents * alpha;
+        isInGoal = Math.abs(smoothedInnerCents) <= (state.isFine ? 1.0 : 2.5);
 
-        const absOct = Math.abs(smoothedInnerCents);
-        const enterTh = isFineMode ? 1.0 : 2.5;
-        isInGoal = absOct <= enterTh;
-
-        const mm = calcSaddleOffsetMm(currentScaleMm, smoothedInnerCents);
-        noteEl.textContent = target.name;
-        noteEl.classList.toggle('is-goal', isInGoal);
-        centsEl.classList.toggle('is-goal', isInGoal);
-        pegGuideEl.classList.toggle('is-goal', isInGoal);
-        overBadgeEl.classList.remove('is-visible');
+        const mm = calcSaddleOffsetMm(state.scaleMm, smoothedInnerCents);
+        dom.note.textContent = target.name;
+        setGoalClasses(isInGoal);
+        dom.overBadge.classList.remove('is-visible');
 
         const sign = smoothedInnerCents >= 0 ? '+' : '';
-        centsEl.textContent = `${sign}${smoothedInnerCents.toFixed(1)} ¢`;
-        freqEl.textContent = dict.octFreqLine(freq.toFixed(1), octRefFreq.toFixed(1));
+        dom.cents.textContent = `${sign}${smoothedInnerCents.toFixed(1)} ¢`;
+        dom.freq.textContent = dict.octFreqLine(freq.toFixed(1), state.octRefFreq.toFixed(1));
 
         if (isInGoal) {
-          subMetricEl.textContent = dict.octPerfect;
-          pegGuideEl.textContent = dict.octDone;
+          dom.subMetric.textContent = dict.octPerfect;
+          dom.pegGuide.textContent = dict.octDone;
         } else if (mm > 0) {
-          subMetricEl.textContent = dict.octBack(mm.toFixed(2));
-          pegGuideEl.textContent = dict.octBackGuide;
+          dom.subMetric.textContent = dict.octBack(mm.toFixed(2));
+          dom.pegGuide.textContent = dict.octBackGuide;
         } else {
-          subMetricEl.textContent = dict.octFwd(mm.toFixed(2));
-          pegGuideEl.textContent = dict.octFwdGuide;
+          dom.subMetric.textContent = dict.octFwd(mm.toFixed(2));
+          dom.pegGuide.textContent = dict.octFwdGuide;
         }
         updateStringButtons(targetIdx);
       } else {
@@ -744,71 +737,65 @@ function loop(now) {
         }
 
         const absCents = Math.abs(smoothedCents);
-        const enterThreshold = isFineMode ? 1.0 : 5.0;
-        const exitThreshold = isFineMode ? 1.8 : 8.0;
+        const enterTh = state.isFine ? 1.0 : 5.0;
+        const exitTh = state.isFine ? 1.8 : 8.0;
 
-        if (!isInGoal && absCents <= enterThreshold) {
+        if (!isInGoal && absCents <= enterTh) {
           isInGoal = true;
           goalStartTime = now;
-        } else if (isInGoal && absCents > exitThreshold) {
+        } else if (isInGoal && absCents > exitTh) {
           isInGoal = false;
           goalStartTime = 0;
         }
 
-        if (isCheckEnabled && isInGoal && !tunedStrings[targetIdx] && now - goalStartTime >= 500) {
-          tunedStrings[targetIdx] = true;
+        if (state.isCheckEnabled && isInGoal && !state.tunedStrings[targetIdx] && now - goalStartTime >= 500) {
+          state.tunedStrings[targetIdx] = true;
         }
 
         if (mode === 'OVERTONE') {
-          const h2Cents = detectSecondHarmonicCents(freq);
-          if (h2Cents !== null) {
-            smoothedInnerCents = smoothedInnerCents * 0.8 + h2Cents * 0.2;
+          const h2 = detectSecondHarmonicCents(freq);
+          if (h2 !== null) {
+            smoothedInnerCents = smoothedInnerCents * 0.8 + h2 * 0.2;
             const hSign = smoothedInnerCents >= 0 ? '+' : '';
             const st = Math.abs(smoothedInnerCents) > 6 ? dict.overtoneBad : dict.overtoneGood;
-            subMetricEl.textContent = dict.overtoneLine(hSign, smoothedInnerCents.toFixed(1), st);
+            dom.subMetric.textContent = dict.overtoneLine(hSign, smoothedInnerCents.toFixed(1), st);
           }
         } else if (mode === 'OCTAVE') {
-          subMetricEl.textContent = dict.octStep1Hint;
+          dom.subMetric.textContent = dict.octStep1Hint;
         } else {
-          subMetricEl.textContent = '';
+          dom.subMetric.textContent = '';
         }
 
         updateStringButtons(targetIdx);
-        noteEl.textContent = target.name;
-        noteEl.classList.toggle('is-goal', isInGoal);
-        centsEl.classList.toggle('is-goal', isInGoal);
-        pegGuideEl.classList.toggle('is-goal', isInGoal);
-
-        const isOver = !isInGoal && smoothedCents > enterThreshold;
-        overBadgeEl.classList.toggle('is-visible', isOver);
+        dom.note.textContent = target.name;
+        setGoalClasses(isInGoal);
+        dom.overBadge.classList.toggle('is-visible', !isInGoal && smoothedCents > enterTh);
 
         if (isInGoal) {
-          centsEl.textContent = isFineMode ? `${smoothedCents >= 0 ? '+' : ''}${smoothedCents.toFixed(1)} ¢` : 'OK (±0¢)';
-          freqEl.textContent = `${freq.toFixed(1)} Hz ${mode === 'HARM 12F' ? '[12F HARM]' : ''}`;
-          pegGuideEl.textContent = tunedStrings[targetIdx] ? dict.goalLocked : dict.goalOk;
+          dom.cents.textContent = state.isFine
+            ? `${smoothedCents >= 0 ? '+' : ''}${smoothedCents.toFixed(1)} ¢`
+            : 'OK (±0¢)';
+          dom.freq.textContent = `${freq.toFixed(1)} Hz ${mode === 'HARM 12F' ? '[12F HARM]' : ''}`;
+          dom.pegGuide.textContent = state.tunedStrings[targetIdx] ? dict.goalLocked : dict.goalOk;
         } else {
           const sign = smoothedCents >= 0 ? '+' : '';
-          centsEl.textContent = `${sign}${smoothedCents.toFixed(1)} ¢`;
-          freqEl.textContent = `${freq.toFixed(1)} / ${targetHz.toFixed(1)} Hz`;
+          dom.cents.textContent = `${sign}${smoothedCents.toFixed(1)} ¢`;
+          dom.freq.textContent = `${freq.toFixed(1)} / ${targetHz.toFixed(1)} Hz`;
 
-          const dirSign = getPegDirectionSign(targetIdx);
-          if (smoothedCents < 0) {
-            pegGuideEl.textContent = dict.lowGuide(dirSign === 1 ? '↺' : '↻');
-          } else {
-            pegGuideEl.textContent = dict.highGuide(dirSign === 1 ? '↻' : '↺');
-          }
+          const dir = getPegDirectionSign(targetIdx);
+          dom.pegGuide.textContent = smoothedCents < 0
+            ? dict.lowGuide(dir === 1 ? '↺' : '↻')
+            : dict.highGuide(dir === 1 ? '↻' : '↺');
         }
       }
     } else if (now - lastValidTime > 450) {
       isSignalActive = false;
       isInGoal = false;
-      latestDetectedFreq = -1;
-      overBadgeEl.classList.remove('is-visible');
-      noteEl.classList.remove('is-goal');
-      centsEl.classList.remove('is-goal');
-      pegGuideEl.classList.remove('is-goal');
+      state.latestFreq = -1;
+      dom.overBadge.classList.remove('is-visible');
+      setGoalClasses(false);
       if (mode === 'OCTAVE') {
-        subMetricEl.textContent = octRefFreq !== null ? dict.octStep2Hint : dict.octStep1Hint;
+        dom.subMetric.textContent = state.octRefFreq !== null ? dict.octStep2Hint : dict.octStep1Hint;
       }
       updateStringButtons(null);
     }
@@ -819,7 +806,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-// 初期化
+// Init
 renderStringsBar();
 applyLanguage();
 resizeCanvas();

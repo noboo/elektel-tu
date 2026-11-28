@@ -7,7 +7,7 @@
   --text-main: #f1f5f9;
   --text-muted: #64748b;
 
-  /* サイバー・ユニバーサルデザイン（ネオンシアン × ネオンピンク） */
+  /* Cyber Universal Design (Neon Cyan x Neon Pink) */
   --cyan: #38bdf8;
   --blue-deep: #2563eb;
   --pink: #ec4899;
@@ -57,7 +57,7 @@ body {
   display: none !important;
 }
 
-/* 上部コントロールバー */
+/* Top Control Bar */
 .control-bar {
   display: flex;
   flex-direction: column;
@@ -116,11 +116,12 @@ body {
   transition: all 0.15s ease;
 }
 
+/* 横に伸びすぎないように最大幅を260pxで固定 */
 .ctrl-select {
   color: var(--cyan);
   border-color: var(--cyan);
-  flex: 1;
-  min-width: 145px;
+  width: 100%;
+  max-width: 260px;
 }
 
 .ctrl-select option {
@@ -140,7 +141,7 @@ body {
   box-shadow: 0 0 12px rgba(255, 42, 133, 0.45);
 }
 
-/* 中央ストロボステージ */
+/* Center Strobe Stage */
 .scope-stage {
   position: relative;
   flex: 1;
@@ -220,7 +221,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* サドル移動mm / 倍音ズレ表示 */
 .sub-metric {
   margin-top: 3px;
   font-size: clamp(0.72rem, 2.3vw, 0.92rem);
@@ -242,7 +242,6 @@ body {
   color: var(--pink-bright);
 }
 
-/* オクターブ基準セットボタン */
 .oct-action-btn {
   position: absolute;
   bottom: 12px;
@@ -265,7 +264,6 @@ body {
   box-shadow: 0 0 18px rgba(255, 42, 133, 0.5);
 }
 
-/* 起動ボタン */
 .start-btn {
   position: absolute;
   z-index: 10;
@@ -282,7 +280,7 @@ body {
   box-shadow: 0 0 28px rgba(56, 189, 248, 0.55);
 }
 
-/* 下部6弦バー */
+/* Bottom 6-String Bar */
 .strings-bar {
   display: grid;
   grid-template-columns: repeat(6, 1fr);

@@ -1,16 +1,17 @@
 :root {
-  --bg-base: #090c10;
-  --bg-header: rgba(9, 12, 16, 0.9);
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-  --lamp-off: #161d29;
+  --bg-void: #05070a;
+  --bg-panel: rgba(11, 16, 24, 0.88);
+  --grid-line: rgba(56, 189, 248, 0.05);
+  --border-dim: rgba(56, 189, 248, 0.22);
 
-  /* 赤と青のユニバーサルデザイン配色 */
-  --color-goal: #ef4444;        /* 中央・ピッタリ（赤） */
-  --color-goal-dim: rgba(239, 68, 68, 0.22);
-  --color-offset: #38bdf8;      /* 上下のズレ（明るい青） */
-  --color-offset-deep: #2563eb; /* 大きなズレ（濃い青） */
+  --text-main: #f1f5f9;
+  --text-muted: #64748b;
+
+  /* 赤×青 カラーユニバーサルデザイン */
+  --cyan: #38bdf8;
+  --blue-deep: #2563eb;
+  --red: #ef4444;
+  --red-bright: #ff3b5c;
 }
 
 * {
@@ -23,16 +24,19 @@ html,
 body {
   width: 100%;
   height: 100%;
-  background: var(--bg-base);
+  background-color: var(--bg-void);
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
   color: var(--text-main);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   overflow: hidden;
-  -webkit-tap-highlight-color: transparent;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.tuner-app {
-  position: relative;
+.tuner-shell {
   display: flex;
   flex-direction: column;
   width: 100vw;
@@ -43,207 +47,240 @@ body {
   padding-right: env(safe-area-inset-right);
 }
 
-.tuner-header {
+/* 上部コントロールバー */
+.control-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-dim);
+  flex-shrink: 0;
+  z-index: 5;
+}
+
+.control-group {
+  display: flex;
+  gap: 6px;
+}
+
+.ctrl-btn {
+  background: rgba(15, 23, 42, 0.9);
+  color: var(--text-muted);
+  border: 1px solid var(--border-dim);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: clamp(0.68rem, 2.2vw, 0.82rem);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ctrl-btn.is-active {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+}
+
+.ctrl-btn.is-fine {
+  color: var(--red-bright);
+  border-color: var(--red-bright);
+  box-shadow: 0 0 12px rgba(255, 59, 92, 0.45);
+}
+
+/* 中央ストロボステージ */
+.scope-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#strobe-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.scope-center {
+  position: absolute;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: clamp(8px, 1.5vh, 14px) 16px;
-  background: var(--bg-header);
-  border-bottom: 1px solid var(--border-subtle);
-  flex-shrink: 0;
-  z-index: 2;
+  text-align: center;
+  pointer-events: none;
+  gap: 2px;
 }
 
-.tuner-status {
-  font-size: clamp(1.05rem, 3.4vw, 1.75rem);
+.over-badge {
+  opacity: 0;
+  transform: translateY(-4px);
+  background: rgba(239, 68, 68, 0.18);
+  color: var(--red-bright);
+  border: 1px solid var(--red-bright);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: clamp(0.62rem, 2vw, 0.78rem);
   font-weight: 800;
   letter-spacing: 0.04em;
-  color: var(--color-offset);
-  text-align: center;
-  line-height: 1.25;
-  transition: color 0.15s ease;
+  box-shadow: 0 0 12px rgba(255, 59, 92, 0.5);
+  transition: opacity 0.12s ease, transform 0.12s ease;
 }
 
-.tuner-status.is-goal {
-  color: var(--color-goal);
-  text-shadow: 0 0 16px rgba(239, 68, 68, 0.75);
+.over-badge.is-visible {
+  opacity: 1;
+  transform: translateY(0);
 }
 
-.tuner-readout {
-  font-size: clamp(0.8rem, 2.4vw, 1.05rem);
-  font-weight: 600;
+.note-display {
+  font-size: clamp(2.8rem, 12vw, 5.2rem);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+  text-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+  transition: color 0.12s ease, text-shadow 0.12s ease;
+}
+
+.note-display.is-goal {
+  color: var(--red-bright);
+  text-shadow: 0 0 28px rgba(255, 59, 92, 0.9);
+}
+
+.cents-display {
+  font-size: clamp(1rem, 3.6vw, 1.5rem);
+  font-weight: 800;
+  color: var(--cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.cents-display.is-goal {
+  color: var(--red-bright);
+}
+
+.freq-display {
+  font-size: clamp(0.75rem, 2.4vw, 0.95rem);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
-  text-align: center;
 }
 
-/* スタートボタンは画面中央に浮かせる */
-.start-btn {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 10;
-  background: linear-gradient(135deg, #2563eb, #38bdf8);
-  color: #fff;
-  border: none;
-  padding: clamp(16px, 2.5vh, 22px) clamp(24px, 5vw, 40px);
-  font-size: clamp(1rem, 2.8vw, 1.25rem);
+.peg-guide {
+  margin-top: 6px;
+  font-size: clamp(0.72rem, 2.4vw, 0.95rem);
   font-weight: 700;
+  color: var(--cyan);
+  letter-spacing: 0.03em;
+}
+
+.peg-guide.is-goal {
+  color: var(--red-bright);
+}
+
+/* 起動ボタン */
+.start-btn {
+  position: absolute;
+  z-index: 10;
+  background: linear-gradient(135deg, var(--blue-deep), var(--cyan));
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  padding: 16px 34px;
   border-radius: 999px;
+  font-family: inherit;
+  font-size: clamp(1rem, 3vw, 1.2rem);
+  font-weight: 800;
+  letter-spacing: 0.12em;
   cursor: pointer;
-  white-space: nowrap;
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.65), 0 0 24px rgba(56, 189, 248, 0.45);
-  transition: transform 0.15s ease, opacity 0.15s ease;
+  box-shadow: 0 0 28px rgba(56, 189, 248, 0.55);
+  transition: transform 0.15s ease;
 }
 
 .start-btn:active {
-  transform: translate(-50%, -50%) scale(0.96);
+  transform: scale(0.95);
 }
 
 .start-btn.is-hidden {
   display: none;
 }
 
-/* 画面の残りすべてを6弦メーターで埋める */
-.meters-container {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  gap: clamp(3px, 1vw, 12px);
-  padding: clamp(6px, 1.2vh, 14px) clamp(4px, 1vw, 12px);
-  background: var(--bg-base);
-}
-
-.string-col {
-  flex: 1;
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: clamp(2px, 0.6vh, 6px);
-  min-width: 0;
-}
-
-.string-label {
-  margin-top: clamp(4px, 0.8vh, 10px);
-  font-weight: 800;
-  font-size: clamp(0.9rem, 2.8vw, 1.5rem);
-  color: var(--text-muted);
-  transition: color 0.15s ease, transform 0.15s ease;
+/* 下部6弦バー */
+.strings-bar {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  padding: 8px 10px 10px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border-dim);
   flex-shrink: 0;
+  z-index: 5;
 }
 
-.string-col.active .string-label {
-  color: var(--text-main);
-  transform: scale(1.12);
-}
-
-.lamp {
-  width: 100%;
-  flex: 1;
-  background: var(--lamp-off);
-  border-radius: clamp(2px, 0.4vw, 6px);
-  transition: background 0.06s ease, box-shadow 0.06s ease;
-}
-
-/* 中央ランプ（待機中も赤いガイドとして見やすくする） */
-.lamp.is-center {
-  background: var(--color-goal-dim);
-  border: 1px solid rgba(239, 68, 68, 0.55);
-  flex: 1.35;
-}
-
-/* ズレの点灯（青） */
-.lamp.on-offset {
-  background: var(--color-offset);
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
-}
-
-.lamp.on-offset-far {
-  background: var(--color-offset-deep);
-  box-shadow: 0 0 10px rgba(37, 99, 235, 0.75);
-}
-
-/* 中央ピッタリ（赤） */
-.lamp.on-goal {
-  background: var(--color-goal);
-  border-color: #fca5a5;
-  box-shadow: 0 0 24px rgba(239, 68, 68, 0.95);
-}
-
-.string-freq {
-  font-size: clamp(0.65rem, 1.8vw, 0.85rem);
-  font-weight: 600;
+.string-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 4px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
   color: var(--text-muted);
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.string-btn .s-name {
+  font-size: clamp(0.85rem, 2.8vw, 1.15rem);
+  font-weight: 800;
+}
+
+.string-btn .s-freq {
+  font-size: clamp(0.58rem, 1.8vw, 0.72rem);
   opacity: 0.75;
   font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-  flex-shrink: 0;
-  transition: color 0.15s ease, opacity 0.15s ease;
 }
 
-.string-col.active .string-freq {
-  color: var(--color-offset);
-  opacity: 1;
+.string-btn.is-active {
+  border-color: var(--cyan);
+  color: var(--text-main);
+  background: rgba(56, 189, 248, 0.12);
 }
 
-/* 手動ロック機能用のスタイル */
-.string-col {
-  cursor: pointer;
-  padding: 4px 2px;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  transition: opacity 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+.string-btn.is-locked {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
 }
 
-.string-col.locked {
-  border-color: var(--color-offset);
-  background: rgba(56, 189, 248, 0.08);
+.string-btn.is-tuned .s-name {
+  color: var(--red-bright);
 }
 
-.string-col.locked .string-label {
-  color: var(--color-offset);
+.strings-bar.has-lock .string-btn:not(.is-locked) {
+  opacity: 0.4;
 }
 
-.meters-container.has-lock .string-col:not(.locked) {
-  opacity: 0.35;
-}
-
-/* チューニング完了した弦のラベルを赤く強調 */
-.string-col.is-tuned .string-label {
-  color: var(--color-goal);
-}
-
-/* スマホ横向き（高さが狭い画面）の最適化 */
-@media (orientation: landscape) and (max-height: 500px) {
-  .tuner-header {
-    padding: 4px 12px;
-    gap: 2px;
+/* スマホ横向き対応 */
+@media (orientation: landscape) and (max-height: 480px) {
+  .control-bar {
+    padding: 4px 10px;
   }
-
-  .tuner-status {
-    font-size: 0.95rem;
-  }
-
-  .tuner-readout {
-    font-size: 0.75rem;
-  }
-
-  .meters-container {
+  .strings-bar {
     padding: 4px 8px;
-    gap: 6px;
   }
-
-  .string-col {
-    gap: 2px;
+  .string-btn {
+    padding: 4px 2px;
   }
-
-  .string-label {
-    font-size: 0.85rem;
-    margin-top: 2px;
+  .note-display {
+    font-size: 2.4rem;
   }
 }

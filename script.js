@@ -17,11 +17,14 @@ const statusEl = document.getElementById('tuner-status');
 const readoutEl = document.getElementById('tuner-readout');
 const startBtn = document.getElementById('tuner-start-btn');
 
-// 6本の縦メーターを生成（column-reverseのため、先に入れた要素が下に配置される）
+let lockedIdx = null; // null = 自動判定, 0〜5 = 手動ロック中
+
+// 6本の縦メーターを生成
 STRINGS.forEach((s, idx) => {
   const col = document.createElement('div');
   col.className = 'string-col';
   col.id = `col-${idx}`;
+  col.title = 'タップで弦を固定 / 解除';
 
   const freqLabel = document.createElement('div');
   freqLabel.className = 'string-freq';
@@ -30,6 +33,7 @@ STRINGS.forEach((s, idx) => {
 
   const label = document.createElement('div');
   label.className = 'string-label';
+  label.id = `label-${idx}`;
   label.textContent = s.name;
   col.appendChild(label);
 
@@ -40,25 +44,73 @@ STRINGS.forEach((s, idx) => {
     col.appendChild(lamp);
   }
 
+  // 列をタップして手動ロック / 解除
+  col.addEventListener('click', () => toggleLock(idx));
+
   metersEl.appendChild(col);
 });
+
+function toggleLock(idx) {
+  if (lockedIdx === idx) {
+    lockedIdx = null; // 同じ弦をタップしたら解除
+  } else {
+    lockedIdx = idx;
+  }
+
+  freqHistory.length = 0;
+  resetLamps();
+
+  metersEl.classList.toggle('has-lock', lockedIdx !== null);
+
+  STRINGS.forEach((s, i) => {
+    const col = document.getElementById(`col-${i}`);
+    const label = document.getElementById(`label-${i}`);
+    const isLocked = i === lockedIdx;
+    col.classList.toggle('locked', isLocked);
+    label.textContent = isLocked ? `🔒${s.name}` : s.name;
+  });
+
+  if (lockedIdx !== null) {
+    const target = STRINGS[lockedIdx];
+    statusEl.textContent = `🔒 ${target.name} に固定中（弾いてください）`;
+    readoutEl.textContent = `目標: ${target.name} / ${target.freq.toFixed(1)}Hz（再タップで自動に戻る）`;
+  } else {
+    statusEl.textContent = audioCtx ? '自動判定（弦を弾いてください）' : '待機中（弦を弾いてください）';
+    readoutEl.textContent = '現在: -- / 目標: --';
+  }
+}
 
 let audioCtx;
 let analyser;
 let buf;
 
+// ブレ防止用の履歴とホールド管理
+const freqHistory = [];
+const HISTORY_SIZE = 5;
+let lastValidTime = 0;
+const HOLD_MS = 400; // 音が途切れても0.4秒は表示をキープ
+
 async function startTuner() {
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // ブラウザの通話用ノイズ除去・自動音量調整をすべてOFFにする
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false
+      }
+    });
     const source = audioCtx.createMediaStreamSource(stream);
     analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 2048;
+    analyser.fftSize = 4096;
     buf = new Float32Array(analyser.fftSize);
     source.connect(analyser);
 
     startBtn.classList.add('is-hidden');
-    statusEl.textContent = '弦を弾いてください';
+    if (lockedIdx === null) {
+      statusEl.textContent = '弦を弾いてください（列タップで固定）';
+    }
     updatePitch();
   } catch (err) {
     statusEl.textContent = 'マイクへのアクセスを許可してください';
@@ -76,6 +128,13 @@ function freqToNote(freq) {
   return `${NOTE_NAMES[noteIdx]}${octave}`;
 }
 
+// 配列の中央値（メディアン）を取得して一瞬の飛びを無視する
+function getMedian(arr) {
+  const sorted = [...arr].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted[mid];
+}
+
 // 自己相関法によるピッチ検出
 function autoCorrelate(buffer, sampleRate) {
   let rms = 0;
@@ -83,7 +142,7 @@ function autoCorrelate(buffer, sampleRate) {
     rms += buffer[i] * buffer[i];
   }
   rms = Math.sqrt(rms / buffer.length);
-  if (rms < 0.015) return -1;
+  if (rms < 0.01) return -1;
 
   let r1 = 0;
   let r2 = buffer.length - 1;
@@ -103,33 +162,35 @@ function autoCorrelate(buffer, sampleRate) {
   }
 
   const sliced = buffer.slice(r1, r2);
-  const c = new Array(sliced.length).fill(0);
-  for (let i = 0; i < sliced.length; i++) {
-    for (let j = 0; j < sliced.length - i; j++) {
-      c[i] += sliced[j] * sliced[j + i];
+  const size = sliced.length;
+  if (size < 2) return -1;
+
+  const c = new Float32Array(size);
+  for (let i = 0; i < size; i++) {
+    let sum = 0;
+    for (let j = 0; j < size - i; j++) {
+      sum += sliced[j] * sliced[j + i];
     }
+    c[i] = sum;
   }
 
   let d = 0;
-  while (c[d] > c[d + 1]) d++;
+  while (d < size - 1 && c[d] > c[d + 1]) d++;
 
   let maxval = -1;
   let maxpos = -1;
-  for (let i = d; i < sliced.length; i++) {
+  for (let i = d; i < size; i++) {
     if (c[i] > maxval) {
       maxval = c[i];
       maxpos = i;
     }
   }
 
+  if (maxpos <= 0) return -1;
   return sampleRate / maxpos;
 }
 
-function updatePitch() {
-  analyser.getFloatTimeDomainData(buf);
-  const freq = autoCorrelate(buf, audioCtx.sampleRate);
-
-  // 全ランプをリセット（中央ガイドは残す）
+function resetLamps() {
   for (let s = 0; s < STRINGS.length; s++) {
     document.getElementById(`col-${s}`).classList.remove('active');
     for (let i = 0; i < LAMP_COUNT; i++) {
@@ -138,51 +199,71 @@ function updatePitch() {
     }
   }
   statusEl.classList.remove('is-goal');
+}
 
-  if (freq > 60 && freq < 400) {
-    let closestIdx = 0;
-    let minDiff = Infinity;
+function updatePitch() {
+  analyser.getFloatTimeDomainData(buf);
+  const rawFreq = autoCorrelate(buf, audioCtx.sampleRate);
+  const now = performance.now();
 
-    STRINGS.forEach((s, idx) => {
-      const diff = Math.abs(freq - s.freq);
-      if (diff < minDiff) {
-        minDiff = diff;
-        closestIdx = idx;
-      }
-    });
+  if (rawFreq > 50 && rawFreq < 450) {
+    lastValidTime = now;
+    freqHistory.push(rawFreq);
+    if (freqHistory.length > HISTORY_SIZE) {
+      freqHistory.shift();
+    }
 
-    const target = STRINGS[closestIdx];
+    const freq = getMedian(freqHistory);
+    resetLamps();
+
+    // 手動ロック中ならその弦を使用、未ロックなら一番近い弦を自動判定
+    let targetIdx = lockedIdx;
+    if (targetIdx === null) {
+      let minDiff = Infinity;
+      STRINGS.forEach((s, idx) => {
+        const diff = Math.abs(freq - s.freq);
+        if (diff < minDiff) {
+          minDiff = diff;
+          targetIdx = idx;
+        }
+      });
+    }
+
+    const target = STRINGS[targetIdx];
     const cents = 1200 * Math.log2(freq / target.freq);
     const absCents = Math.abs(cents);
     const currentNote = freqToNote(freq);
 
-    document.getElementById(`col-${closestIdx}`).classList.add('active');
+    document.getElementById(`col-${targetIdx}`).classList.add('active');
 
-    // 現在の音程・周波数と目標を表示
     const sign = cents >= 0 ? '+' : '';
+    const lockPrefix = lockedIdx !== null ? '🔒 ' : '';
     readoutEl.textContent = `現在: ${currentNote} / ${freq.toFixed(1)}Hz (${sign}${Math.round(cents)}¢)  ｜  目標: ${target.name} / ${target.freq.toFixed(1)}Hz`;
 
     if (absCents <= 3) {
-      statusEl.textContent = `★ ${target.name} ピッタリ！`;
+      statusEl.textContent = `${lockPrefix}★ ${target.name} ピッタリ！`;
       statusEl.classList.add('is-goal');
-      document.getElementById(`lamp-${closestIdx}-${CENTER_IDX}`).classList.add('on-goal');
+      document.getElementById(`lamp-${targetIdx}-${CENTER_IDX}`).classList.add('on-goal');
     } else {
       const steps = Math.min(CENTER_IDX, Math.max(1, Math.round((absCents / 50) * CENTER_IDX)));
 
       if (cents < 0) {
-        statusEl.textContent = `${target.name} : 低い（ペグを締める ↑）`;
+        statusEl.textContent = `${lockPrefix}${target.name} : 低い（ペグを締める ↑）`;
         for (let i = CENTER_IDX - 1; i >= CENTER_IDX - steps; i--) {
-          const lamp = document.getElementById(`lamp-${closestIdx}-${i}`);
+          const lamp = document.getElementById(`lamp-${targetIdx}-${i}`);
           lamp.classList.add(CENTER_IDX - i >= 5 ? 'on-offset-far' : 'on-offset');
         }
       } else {
-        statusEl.textContent = `${target.name} : 高い（ペグを緩める ↓）`;
+        statusEl.textContent = `${lockPrefix}${target.name} : 高い（ペグを緩める ↓）`;
         for (let i = CENTER_IDX + 1; i <= CENTER_IDX + steps; i++) {
-          const lamp = document.getElementById(`lamp-${closestIdx}-${i}`);
+          const lamp = document.getElementById(`lamp-${targetIdx}-${i}`);
           lamp.classList.add(i - CENTER_IDX >= 5 ? 'on-offset-far' : 'on-offset');
         }
       }
     }
+  } else if (now - lastValidTime > HOLD_MS) {
+    freqHistory.length = 0;
+    resetLamps();
   }
 
   requestAnimationFrame(updatePitch);

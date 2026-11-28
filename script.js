@@ -122,12 +122,6 @@ const OFFSETS = {
   JT:  [-3.0, -6.0, -8.0, -4.0, -6.0, -3.0]
 };
 
-const SCALES = [
-  { mm: 648, label: '648mm (ST)' },
-  { mm: 628, label: '628mm (LP)' },
-  { mm: 635, label: '635mm (PRS)' }
-];
-
 // DOM要素
 const tunerShell = document.querySelector('.tuner-shell');
 const canvas = document.getElementById('strobe-canvas');
@@ -136,10 +130,10 @@ const startBtn = document.getElementById('start-btn');
 const selTuning = document.getElementById('sel-tuning');
 const selFunc = document.getElementById('sel-func');
 const selOffset = document.getElementById('sel-offset');
+const selScale = document.getElementById('sel-scale');
 const btnHead = document.getElementById('btn-head');
 const btnMode = document.getElementById('btn-mode');
 const btnCheck = document.getElementById('btn-check');
-const btnScale = document.getElementById('btn-scale');
 const btnOctRef = document.getElementById('btn-oct-ref');
 const stringsBar = document.getElementById('strings-bar');
 const btnProToggle = document.getElementById('btn-pro-toggle');
@@ -159,7 +153,7 @@ let lang = (navigator.language || '').toLowerCase().startsWith('ja') ? 'ja' : 'e
 let currentTuningKey = 'STD';
 let currentOffsetKey = 'OFF';
 let currentFuncMode = 'TUNE';
-let scaleIdx = 0;
+let currentScaleMm = 648;
 let isFineMode = false;
 let headType = '6-IN-LINE';
 let lockedIdx = null;
@@ -328,6 +322,10 @@ function updateStatusPill() {
   if (currentOffsetKey !== 'OFF') tags.push(currentOffsetKey);
   if (currentFuncMode !== 'TUNE') tags.push(t().funcShort[currentFuncMode]);
   statusPill.textContent = tags.join(' / ');
+
+  // EVH / JT と 弦劣化 / オクターブ のときだけピンクに光らせる
+  selOffset.classList.toggle('is-changed', currentOffsetKey === 'EVH' || currentOffsetKey === 'JT');
+  selFunc.classList.toggle('is-changed', currentFuncMode === 'OVERTONE' || currentFuncMode === 'OCTAVE');
 }
 
 btnLang.addEventListener('click', () => {
@@ -362,7 +360,7 @@ selOffset.addEventListener('change', () => {
 selFunc.addEventListener('change', () => {
   currentFuncMode = selFunc.value;
   const isOct = currentFuncMode === 'OCTAVE';
-  btnScale.classList.toggle('is-hidden', !isOct);
+  selScale.classList.toggle('is-hidden', !isOct);
   btnOctRef.classList.toggle('is-hidden', !isOct);
 
   resetTracking();
@@ -370,6 +368,10 @@ selFunc.addEventListener('change', () => {
   if (!isOct) subMetricEl.textContent = '';
   renderStringsBar();
   updateStatusPill();
+});
+
+selScale.addEventListener('change', () => {
+  currentScaleMm = Number(selScale.value);
 });
 
 btnHead.addEventListener('click', () => {
@@ -394,11 +396,6 @@ btnCheck.addEventListener('click', () => {
     updateStringButtons(lastTargetIdx);
   }
   applyLanguage();
-});
-
-btnScale.addEventListener('click', () => {
-  scaleIdx = (scaleIdx + 1) % SCALES.length;
-  btnScale.textContent = SCALES[scaleIdx].label;
 });
 
 btnOctRef.addEventListener('click', () => {
@@ -713,7 +710,7 @@ function loop(now) {
         const enterTh = isFineMode ? 1.0 : 2.5;
         isInGoal = absOct <= enterTh;
 
-        const mm = calcSaddleOffsetMm(SCALES[scaleIdx].mm, smoothedInnerCents);
+        const mm = calcSaddleOffsetMm(currentScaleMm, smoothedInnerCents);
         noteEl.textContent = target.name;
         noteEl.classList.toggle('is-goal', isInGoal);
         centsEl.classList.toggle('is-goal', isInGoal);

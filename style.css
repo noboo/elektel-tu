@@ -1,10 +1,10 @@
 :root {
-  --bg-base: #0b0e14;
-  --bg-panel: #141923;
+  --bg-base: #090c10;
+  --bg-header: rgba(9, 12, 16, 0.85);
   --border-subtle: rgba(255, 255, 255, 0.08);
   --text-main: #f8fafc;
   --text-muted: #64748b;
-  --lamp-off: #1e2636;
+  --lamp-off: #161d29;
 
   /* メーター発光色（赤 → 橙 → 黄 → 合格のシアンブルー） */
   --color-low: #ef4444;
@@ -21,80 +21,92 @@
 
 html,
 body {
+  width: 100%;
   height: 100%;
   background: var(--bg-base);
   color: var(--text-main);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
+  user-select: none;
 }
 
 .tuner-app {
+  position: relative;
   display: flex;
   flex-direction: column;
-  width: 100%;
+  width: 100vw;
   height: 100dvh;
-  padding: clamp(12px, 2.5vw, 24px);
-  padding-bottom: max(clamp(12px, 2.5vw, 24px), env(safe-area-inset-bottom));
-  gap: clamp(12px, 2vh, 20px);
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 .tuner-header {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  padding: clamp(8px, 1.5vh, 16px) 16px;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
+  z-index: 2;
 }
 
 .tuner-status {
-  font-size: clamp(1.1rem, 3.5vw, 1.75rem);
+  font-size: clamp(1rem, 3.2vw, 1.8rem);
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   color: var(--color-high);
   text-align: center;
-  min-height: 1.5em;
+  line-height: 1.3;
   transition: color 0.15s ease;
 }
 
 .tuner-status.is-goal {
   color: var(--color-goal);
-  text-shadow: 0 0 14px rgba(56, 189, 248, 0.6);
+  text-shadow: 0 0 16px rgba(56, 189, 248, 0.7);
 }
 
+/* スタートボタンは画面中央に浮かせる */
 .start-btn {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 10;
   background: linear-gradient(135deg, #3b82f6, #06b6d4);
   color: #fff;
   border: none;
-  padding: 14px 28px;
-  font-size: clamp(0.95rem, 2.5vw, 1.1rem);
+  padding: clamp(16px, 2.5vh, 22px) clamp(24px, 5vw, 40px);
+  font-size: clamp(1rem, 2.8vw, 1.25rem);
   font-weight: 700;
   border-radius: 999px;
   cursor: pointer;
-  box-shadow: 0 6px 20px rgba(6, 182, 212, 0.35);
+  white-space: nowrap;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.65), 0 0 24px rgba(6, 182, 212, 0.45);
   transition: transform 0.15s ease, opacity 0.15s ease;
 }
 
 .start-btn:active {
-  transform: scale(0.97);
+  transform: translate(-50%, -50%) scale(0.96);
 }
 
 .start-btn.is-hidden {
   display: none;
 }
 
+/* 画面の残りすべてを6弦メーターで埋める */
 .meters-container {
   flex: 1;
   min-height: 0;
+  width: 100%;
   display: flex;
   justify-content: space-between;
-  gap: clamp(6px, 1.5vw, 16px);
-  background: var(--bg-panel);
-  padding: clamp(12px, 2vw, 24px);
-  border-radius: 16px;
-  border: 1px solid var(--border-subtle);
-  box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.4);
+  gap: clamp(3px, 1vw, 12px);
+  padding: clamp(6px, 1.2vh, 14px) clamp(4px, 1vw, 12px);
+  background: var(--bg-base);
 }
 
 .string-col {
@@ -102,14 +114,14 @@ body {
   display: flex;
   flex-direction: column-reverse;
   align-items: center;
-  gap: clamp(3px, 0.8vh, 8px);
+  gap: clamp(2px, 0.6vh, 6px);
   min-width: 0;
 }
 
 .string-label {
-  margin-top: clamp(6px, 1vh, 12px);
-  font-weight: 700;
-  font-size: clamp(0.85rem, 2.5vw, 1.25rem);
+  margin-top: clamp(4px, 0.8vh, 10px);
+  font-weight: 800;
+  font-size: clamp(0.9rem, 2.8vw, 1.5rem);
   color: var(--text-muted);
   transition: color 0.15s ease, transform 0.15s ease;
   flex-shrink: 0;
@@ -117,34 +129,59 @@ body {
 
 .string-col.active .string-label {
   color: var(--text-main);
-  transform: scale(1.1);
+  transform: scale(1.12);
 }
 
 .lamp {
   width: 100%;
   flex: 1;
   background: var(--lamp-off);
-  border-radius: clamp(3px, 0.6vw, 6px);
+  border-radius: clamp(2px, 0.4vw, 6px);
   transition: background 0.06s ease, box-shadow 0.06s ease;
 }
 
 .lamp.on-low {
   background: var(--color-low);
-  box-shadow: 0 0 8px rgba(239, 68, 68, 0.6);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.65);
 }
 
 .lamp.on-mid {
   background: var(--color-mid);
-  box-shadow: 0 0 10px rgba(249, 115, 22, 0.65);
+  box-shadow: 0 0 12px rgba(249, 115, 22, 0.7);
 }
 
 .lamp.on-high {
   background: var(--color-high);
-  box-shadow: 0 0 12px rgba(234, 179, 8, 0.7);
+  box-shadow: 0 0 14px rgba(234, 179, 8, 0.75);
 }
 
 .lamp.on-goal {
   background: var(--color-goal);
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
-  flex: 1.35;
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.95);
+  flex: 1.4;
+}
+
+/* スマホ横向き（高さが狭い画面）の最適化 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .tuner-header {
+    padding: 6px 12px;
+  }
+
+  .tuner-status {
+    font-size: 1rem;
+  }
+
+  .meters-container {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+
+  .string-col {
+    gap: 2px;
+  }
+
+  .string-label {
+    font-size: 0.9rem;
+    margin-top: 2px;
+  }
 }

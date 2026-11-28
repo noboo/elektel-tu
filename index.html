@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -9,62 +9,64 @@
 </head>
 <body>
   <main class="tuner-shell">
-    <!-- 上部コントロールパネル -->
-    <!-- 上部コントロールパネル -->
+    <!-- Top Control Panel -->
     <header class="control-bar">
-      <!-- 常時表示：普段使う2つだけ -->
+      <!-- Always visible -->
       <div class="control-top">
         <button id="btn-mode" class="ctrl-btn is-active" type="button">ROUGH</button>
         <span id="status-pill" class="status-pill"></span>
-        <button id="btn-pro-toggle" class="ctrl-btn" type="button" aria-expanded="false">
-          ⚙ PRO ▾
-        </button>
+        <div class="control-row">
+          <button id="btn-lang" class="ctrl-btn" type="button">JP</button>
+          <button id="btn-pro-toggle" class="ctrl-btn" type="button" aria-expanded="false">
+            ⚙ GEEK ▾
+          </button>
+        </div>
       </div>
 
-      <!-- アコーディオン：コア設定（初期は非表示） -->
+      <!-- Accordion: Geek / Core Settings -->
       <div id="pro-drawer" class="pro-drawer is-hidden">
         <div class="control-row">
-          <select id="sel-tuning" class="ctrl-select" aria-label="チューニング選択"></select>
+          <button id="btn-func" class="ctrl-btn is-active" type="button">FUNC: TUNE</button>
           <button id="btn-offset" class="ctrl-btn" type="button">OFFSET: OFF</button>
           <button id="btn-head" class="ctrl-btn" type="button">6-IN-LINE</button>
-        </div>
-        <div class="control-row">
-          <button id="btn-func" class="ctrl-btn is-active" type="button">FUNC: TUNE</button>
           <button id="btn-check" class="ctrl-btn" type="button">CHECK: OFF</button>
           <button id="btn-scale" class="ctrl-btn is-hidden" type="button">648mm</button>
+        </div>
+        <!-- Alternate Tunings (Bottom) -->
+        <div class="control-row">
+          <select id="sel-tuning" class="ctrl-select" aria-label="Tuning"></select>
         </div>
       </div>
     </header>
 
-    <!-- 中央：円形ストロボ計器 -->
-    <section class="scope-stage" aria-label="円形ストロボメーター">
+    <!-- Center: Circular Strobe Meter -->
+    <section class="scope-stage" aria-label="Strobe Meter">
       <canvas id="strobe-canvas"></canvas>
 
-      <!-- 円の中央オーバーレイ表示 -->
       <div class="scope-center">
         <div id="over-badge" class="over-badge" aria-live="polite">
-          OVER ⚠ 緩めて巻き上げ
+          OVER ⚠ LOOSEN &amp; TUNE UP
         </div>
         <div id="note-display" class="note-display">--</div>
         <div id="cents-display" class="cents-display">0.0 ¢</div>
         <div id="freq-display" class="freq-display">---.- Hz</div>
         <div id="sub-metric" class="sub-metric"></div>
-        <div id="peg-guide" class="peg-guide">弦を弾いてください</div>
+        <div id="peg-guide" class="peg-guide">Pluck a string</div>
       </div>
 
-      <!-- オクターブ調整モード用アクションボタン -->
+      <!-- Octave Intonation Action Button -->
       <button id="btn-oct-ref" class="oct-action-btn is-hidden" type="button">
-        12F HARM を基準にセット
+        LOCK 12F HARM AS REF
       </button>
 
-      <!-- 起動ボタン（開始後に非表示） -->
+      <!-- Mic Start Button -->
       <button id="start-btn" class="start-btn" type="button">
         MIC START
       </button>
     </section>
 
-    <!-- 下部：6弦モニター＆手動ロックバー -->
-    <footer class="strings-bar" id="strings-bar" aria-label="6弦選択・ロック"></footer>
+    <!-- Bottom: 6-String Monitor & Lock Bar -->
+    <footer class="strings-bar" id="strings-bar" aria-label="Strings"></footer>
   </main>
 </body>
 </html>

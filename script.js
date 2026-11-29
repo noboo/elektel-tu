@@ -530,8 +530,8 @@ function detectSecondHarmonicCents(f0) {
 function resizeCanvas() {
   const dpr = window.devicePixelRatio || 1;
   const rect = canvas.parentElement.getBoundingClientRect();
-  canvas.width = rect.width * dpr;
-  canvas.height = rect.height * dpr;
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 window.addEventListener('resize', resizeCanvas);
@@ -539,6 +539,18 @@ window.addEventListener('resize', resizeCanvas);
 function drawStrobe(dt) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
+  if (w === 0 || h === 0) return;
+
+  // 表示サイズとCanvas内部サイズがズレていたら即座に補正（楕円防止）
+  const dpr = window.devicePixelRatio || 1;
+  const targetW = Math.round(w * dpr);
+  const targetH = Math.round(h * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
   const cx = w / 2;
   const cy = h / 2;
   const baseR = Math.min(w, h) * 0.42;

@@ -818,7 +818,80 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
+/* --- Settings Persistence (localStorage) --- */
+
+const STORAGE_KEY = 'stars_tuner_settings_v1';
+
+function saveSettings() {
+  try {
+    const data = {
+      lang: state.lang,
+      tuningKey: state.tuningKey,
+      offsetKey: state.offsetKey,
+      funcMode: state.funcMode,
+      scaleMm: state.scaleMm,
+      isFine: state.isFine,
+      headType: state.headType,
+      isCheckEnabled: state.isCheckEnabled
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch (e) {
+    // プライベートブラウズ等で保存不可の場合は無視
+  }
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+
+    if (saved.lang === 'ja' || saved.lang === 'en') state.lang = saved.lang;
+    if (saved.tuningKey && TUNINGS[saved.tuningKey]) state.tuningKey = saved.tuningKey;
+    if (saved.offsetKey && OFFSETS[saved.offsetKey]) state.offsetKey = saved.offsetKey;
+    if (['TUNE', 'HARM 12F', 'OVERTONE', 'OCTAVE'].includes(saved.funcMode)) state.funcMode = saved.funcMode;
+    if ([648, 628, 635].includes(saved.scaleMm)) state.scaleMm = saved.scaleMm;
+    if (typeof saved.isFine === 'boolean') state.isFine = saved.isFine;
+    if (saved.headType === '6-IN-LINE' || saved.headType === '3+3') state.headType = saved.headType;
+    if (typeof saved.isCheckEnabled === 'boolean') state.isCheckEnabled = saved.isCheckEnabled;
+
+    // UIへ反映
+    dom.selTuning.value = state.tuningKey;
+    dom.selScale.value = String(state.scaleMm);
+    dom.btnMode.classList.toggle('is-fine', state.isFine);
+    dom.btnMode.classList.toggle('is-active', !state.isFine);
+    dom.btnHead.classList.toggle('is-active', state.headType === '3+3');
+    dom.btnCheck.classList.toggle('is-active', state.isCheckEnabled);
+
+    const isOct = state.funcMode === 'OCTAVE';
+    dom.selScale.classList.toggle('is-hidden', !isOct);
+    dom.btnOctRef.classList.toggle('is-hidden', !isOct);
+  } catch (e) {
+    // 読み込み失敗時はデフォルトのまま起動
+  }
+}
+
+// 各設定変更時に自動保存をフック
+[
+  [dom.btnLang, 'click'],
+  [dom.btnMode, 'click'],
+  [dom.btnHead, 'click'],
+  [dom.btnCheck, 'click'],
+  [dom.selTuning, 'change'],
+  [dom.selOffset, 'change'],
+  [dom.selFunc, 'change'],
+  [dom.selScale, 'change']
+].forEach(([el, ev]) => el.addEventListener(ev, saveSettings));
+
+// PWA Service Worker 登録
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
 // Init
+loadSettings();
 renderStringsBar();
 applyLanguage();
 resizeCanvas();

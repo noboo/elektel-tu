@@ -3,98 +3,146 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>stars-tuner | Circular Strobe Guitar Tuner</title>
-  <meta name="description" content="Free browser-based circular strobe guitar tuner with 0.1¢ precision, intonation saddle calculator (mm), 2nd harmonic string wear checker, and alternate tunings." />
-
-  <!-- PWA / Mobile -->
   <meta name="theme-color" content="#05070a" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="stars-tuner" />
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="apple-touch-icon" href="./images/icon-192.png" />
-
-  <!-- OGP / X (Twitter) Card -->
-  <meta property="og:title" content="stars-tuner | Circular Strobe Guitar Tuner" />
-  <meta property="og:description" content="0.1¢ precision circular strobe guitar tuner with intonation saddle mm calculator & string wear checker." />
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://noboo.github.io/stars-tuner/" />
-  <meta property="og:image" content="https://noboo.github.io/stars-tuner/images/ogp.png" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="stars-tuner | Circular Strobe Guitar Tuner" />
-  <meta name="twitter:description" content="0.1¢ precision circular strobe guitar tuner with intonation saddle mm calculator & string wear checker." />
-  <meta name="twitter:image" content="https://noboo.github.io/stars-tuner/images/ogp.png" />
-
-  <link rel="stylesheet" href="style.css" />
-  <script src="script.js" defer></script>
+  <title>[ELEKI] ELEKTEL-TU // CIRCULAR STROBE TUNER</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script src="./script.js" defer></script>
 </head>
 <body>
-  <main class="tuner-shell">
-    <!-- Top Control Panel -->
-    <header class="control-bar">
-      <div class="control-top">
-        <button id="btn-mode" class="ctrl-btn is-active" type="button">STD</button>
-        <span id="status-pill" class="status-pill"></span>
-        <div class="control-row">
-          <button id="btn-lang" class="ctrl-btn" type="button">JP</button>
-          <button id="btn-pro-toggle" class="ctrl-btn" type="button" aria-expanded="false">
-            ⚙ GEEK ▾
-          </button>
-        </div>
+  <div id="app" class="tuner-shell">
+    <!-- Top Hardware Header Bar -->
+    <header class="top-bar">
+      <div class="brand">
+        <span id="status-led" class="led"></span>
+        <span class="brand-tag">[ELEKI]</span>
+        <span class="brand-model">ELEKTEL-TU</span>
+        <span class="brand-sub">// CIRCULAR STROBE TUNER</span>
       </div>
 
-      <!-- Accordion: 3-Row Tech Menu -->
-      <div id="pro-drawer" class="pro-drawer is-hidden">
-        <!-- Row 1: Headstock & Checkmark -->
-        <div class="control-row">
-          <button id="btn-head" class="ctrl-btn" type="button">6-IN-LINE</button>
-          <button id="btn-check" class="ctrl-btn" type="button">CHECK: OFF</button>
+      <div class="header-actions">
+        <div class="mode-switch" role="tablist" aria-label="Visualizer Mode">
+          <button class="mode-btn active" data-viz="wheel" type="button">WHEEL</button>
+          <button class="mode-btn" data-viz="strobe" type="button">STROBE</button>
+          <button class="mode-btn" data-viz="needle" type="button">NEEDLE</button>
         </div>
-
-        <!-- Row 2: Offset, Mode & Scale (Scale appears only in OCTAVE mode) -->
-        <div class="control-row">
-          <select id="sel-offset" class="ctrl-select ctrl-select-sm" aria-label="Offset"></select>
-          <select id="sel-func" class="ctrl-select ctrl-select-sm" aria-label="Mode"></select>
-          <select id="sel-scale" class="ctrl-select ctrl-select-sm is-changed is-hidden" aria-label="Scale">
-            <option value="648">648mm (ST)</option>
-            <option value="628">628mm (LP)</option>
-            <option value="635">635mm (PRS)</option>
-          </select>
-        </div>
-
-        <!-- Row 3: Alternate Tunings -->
-        <div class="control-row">
-          <select id="sel-tuning" class="ctrl-select" aria-label="Tuning"></select>
-        </div>
+        <button id="btn-lang" class="btn-icon" type="button">JP</button>
+        <button id="btn-pro-toggle" class="btn-icon mobile-only" type="button" aria-expanded="false">
+          ⚙ GEEK ▾
+        </button>
       </div>
     </header>
 
-    <!-- Center: Circular Strobe Meter -->
-    <section class="scope-stage" aria-label="Strobe Meter">
-      <canvas id="strobe-canvas"></canvas>
-
-      <div class="scope-center">
-        <div id="over-badge" class="over-badge" aria-live="polite">
-          OVER ⚠ LOOSEN &amp; TUNE UP
+    <!-- Main 2-Column Hardware Bench Workspace -->
+    <div class="workspace">
+      <!-- LEFT PANE: Strobe / Wheel / Needle Stage -->
+      <section class="meter-pane" aria-label="Tuner Visualizer">
+        <div class="stage-overlay-tl">
+          <span id="state-badge" class="state-badge">STANDBY</span>
+          <span id="status-pill" class="status-pill"></span>
         </div>
-        <div id="note-display" class="note-display">--</div>
-        <div id="cents-display" class="cents-display">0.0 ¢</div>
-        <div id="freq-display" class="freq-display">---.- Hz</div>
-        <div id="sub-metric" class="sub-metric"></div>
-        <div id="peg-guide" class="peg-guide">Pluck a string</div>
-      </div>
 
-      <button id="btn-oct-ref" class="oct-action-btn is-hidden" type="button">
-        ① MEMORIZE 12F HARMONIC
-      </button>
+        <div class="stage-overlay-tr">
+          <button id="btn-mode-stage" class="mini-pill is-active" type="button">STD</button>
+        </div>
 
-      <button id="start-btn" class="start-btn" type="button">
-        MIC START
-      </button>
-    </section>
+        <canvas id="strobe-canvas"></canvas>
 
-    <!-- Bottom: 6-String Monitor & Lock Bar -->
-    <footer class="strings-bar" id="strings-bar" aria-label="Strings"></footer>
-  </main>
+        <!-- Dynamic HUD Overlay (Center in WHEEL, Top/Bottom HUD in STROBE & NEEDLE) -->
+        <div id="scope-center" class="scope-center is-wheel-hud">
+          <div id="over-badge" class="over-badge" aria-live="polite">
+            OVER ⚠ LOOSEN &amp; TUNE UP
+          </div>
+          <div id="note-display" class="note-display">--</div>
+          <div id="cents-display" class="cents-display">0.0 ¢</div>
+          <div id="freq-display" class="freq-display">---.- Hz</div>
+          <div id="sub-metric" class="sub-metric"></div>
+        </div>
+
+        <!-- Octave Intonation Step Action Button -->
+        <button id="btn-oct-ref" class="oct-action-btn is-hidden" type="button">
+          ① MEMORIZE 12F HARMONIC
+        </button>
+
+        <!-- Mic Start Button -->
+        <button id="start-btn" class="start-btn" type="button">
+          MIC START
+        </button>
+
+        <!-- Bottom Stage Guide Bar -->
+        <div id="peg-guide" class="guide-bar">Pluck a string</div>
+      </section>
+
+      <!-- RIGHT PANE: Telemetry, 6-String Bar & Tech Controls -->
+      <aside class="control-pane">
+        <!-- Digital Telemetry Strip (Desktop & Landscape) -->
+        <div class="telemetry-strip">
+          <div class="tele-box">
+            <span class="tele-label" id="lbl-tele-pitch">DETECTED PITCH</span>
+            <div class="tele-row">
+              <span id="tele-note" class="tele-note">--</span>
+              <span id="tele-hz" class="tele-hz">---.- Hz</span>
+              <span id="tele-cents" class="tele-cents">0.0 ¢</span>
+            </div>
+          </div>
+          <div class="tele-box">
+            <span class="tele-label" id="lbl-tele-target">TARGET / METRIC</span>
+            <div class="tele-row">
+              <span id="tele-target-hz" class="tele-sub">---.- Hz</span>
+              <span id="tele-metric" class="tele-accent">READY</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6-String Monitor & Manual Lock Bar -->
+        <div class="panel-section">
+          <div class="section-head">
+            <span id="lbl-strings-sec">STRINGS MONITOR (TAP TO LOCK 🔒)</span>
+            <span id="lbl-tuning-tag" class="section-tag">STD</span>
+          </div>
+          <div class="strings-bar" id="strings-bar" aria-label="Strings"></div>
+        </div>
+
+        <!-- Collapsible on Mobile / Always Open on Desktop: GEEK Bench Controls -->
+        <div id="pro-drawer" class="pro-drawer is-mobile-collapsed">
+          <div class="panel-section">
+            <div class="section-head">
+              <span id="lbl-geek-sec">⚙ GEEK // BENCH SETTINGS</span>
+            </div>
+
+            <!-- Row 1: Precision, Headstock & Checkmark -->
+            <div class="control-grid-3">
+              <button id="btn-mode" class="ctrl-btn is-active" type="button">STD</button>
+              <button id="btn-head" class="ctrl-btn" type="button">6-IN-LINE</button>
+              <button id="btn-check" class="ctrl-btn" type="button">CHECK: OFF</button>
+            </div>
+
+            <!-- Row 2: Offset & Function Mode -->
+            <div class="control-grid-2">
+              <select id="sel-offset" class="ctrl-select" aria-label="Offset"></select>
+              <select id="sel-func" class="ctrl-select" aria-label="Mode"></select>
+            </div>
+
+            <!-- Row 3: Alternate Tuning & Scale (Scale shown in OCTAVE mode) -->
+            <div class="control-row-flex">
+              <select id="sel-tuning" class="ctrl-select flex-1" aria-label="Tuning"></select>
+              <select id="sel-scale" class="ctrl-select is-changed is-hidden scale-select" aria-label="Scale">
+                <option value="648">648mm (ST)</option>
+                <option value="628">628mm (LP)</option>
+                <option value="635">635mm (PRS)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Desktop Bench Workflow / Mode Guide Box -->
+          <div class="panel-section bench-notes">
+            <div class="section-head">
+              <span id="lbl-notes-sec">MODE GUIDE &amp; SHORTCUTS</span>
+            </div>
+            <div id="bench-guide-text" class="bench-guide-text"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
 </body>
 </html>
